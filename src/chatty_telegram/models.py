@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from chatty_slovenian.constants import (
+from chatty_telegram.constants import (
     CORRECTION_MODES,
     PRONOUNS,
     REPLY_MODES,
