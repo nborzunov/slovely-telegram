@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+def _env_str(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
+
+
+def _project_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _load_env_file() -> None:
+    for env_path in (_project_root() / ".env", Path("/app/.env"), Path.cwd() / ".env"):
+        if env_path.is_file():
+            load_dotenv(env_path)
+            return
+    load_dotenv()
+
+
+def _default_locales_dir() -> Path:
+    if env_value := os.getenv("LOCALES_DIR"):
+        return Path(env_value.strip())
+    for candidate in (_project_root() / "locales", Path("/app/locales"), Path.cwd() / "locales"):
+        if candidate.is_dir():
+            return candidate
+    return _project_root() / "locales"
+
+
+@dataclass(frozen=True)
+class Settings:
+    telegram_bot_token: str
+    chatty_rest_url: str
+    chatty_rest_api_token: str
+    locales_dir: Path
+    admin_telegram_ids: frozenset[int]
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        _load_env_file()
+        token = _env_str("TELEGRAM_BOT_TOKEN")
+        rest_url = _env_str("CHATTY_REST_URL", "http://localhost:8080").rstrip("/")
+        rest_token = _env_str("CHATTY_REST_API_TOKEN")
+        if not token:
+            raise ValueError("TELEGRAM_BOT_TOKEN is required")
+        if not rest_token:
+            raise ValueError("CHATTY_REST_API_TOKEN is required")
+        return cls(
+            telegram_bot_token=token,
+            chatty_rest_url=rest_url,
+            chatty_rest_api_token=rest_token,
+            locales_dir=_default_locales_dir(),
+            admin_telegram_ids=frozenset(),
+        )
