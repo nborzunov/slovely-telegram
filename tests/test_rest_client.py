@@ -28,10 +28,11 @@ async def test_rest_client_check_access(monkeypatch) -> None:
     client = RestClient(settings)
 
     async def fake_request(method: str, path: str, **kwargs):
-        assert kwargs["headers"]["Authorization"] == "Bearer secret"
+        assert method == "GET"
+        assert path == "/v1/users/99/access?check=general"
         return {
             "allowed": True,
-            "reason": None,
+            "reason": "ok",
             "reset_at": None,
             "limit_window": None,
             "maintenance_message": "down",
