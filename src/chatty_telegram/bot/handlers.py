@@ -36,7 +36,7 @@ from chatty_telegram.bot.keyboards import (
     corrections_keyboard,
     language_keyboard,
     level_keyboard,
-    onboarding_language_keyboard,
+    onboarding_language_keyboard_for,
     pronouns_keyboard,
     reply_mode_keyboard,
     stt_report_keyboard,
@@ -44,13 +44,25 @@ from chatty_telegram.bot.keyboards import (
     voice_speed_keyboard,
 )
 from chatty_telegram.bot.transcription_cache import TranscriptionCache
-from chatty_telegram.client.rest import RestApiError, RestClient
+from chatty_telegram.client.rest import FeatureDecision, RestApiError, RestClient
 from chatty_telegram.constants import InputSource, MAX_VOICE_DURATION_SECONDS, PENDING_AWAITING_CUSTOM_TOPIC
 from chatty_telegram.i18n.translator import Translator
 from chatty_telegram.models import CorrectionResult, MessageResponse, UserSettings
 from chatty_telegram.services.settings import SettingsFacade
 
 logger = logging.getLogger(__name__)
+
+HELP_COPY_FEATURE_KEY = "help-copy-v2"
+LEVEL_SETTINGS_FEATURE_KEY = "command-level-settings"
+TOPIC_SETTINGS_FEATURE_KEY = "command-topic-settings"
+CORRECTION_SETTINGS_FEATURE_KEY = "command-correction-settings"
+PRONOUN_SETTINGS_FEATURE_KEY = "command-pronoun-settings"
+REPLY_MODE_SETTINGS_FEATURE_KEY = "command-reply-mode-settings"
+VOICE_SPEED_SETTINGS_FEATURE_KEY = "command-voice-speed-settings"
+LANGUAGE_SETTINGS_FEATURE_KEY = "command-language-settings"
+RESET_CONVERSATION_FEATURE_KEY = "command-reset-conversation"
+RU_LANGUAGE_FEATURE_KEY = "language-ru"
+STT_CORRECTION_REPORTS_FEATURE_KEY = "stt-correction-reports"
 
 
 class BotHandlers:
@@ -140,6 +152,81 @@ class BotHandlers:
             return ChatAction.RECORD_VOICE
         return ChatAction.TYPING
 
+    async def _feature_decision(
+        self, user_id: int, feature_key: str
+    ) -> FeatureDecision | None:
+        try:
+            return await self._rest.evaluate_feature(user_id, feature_key)
+        except RestApiError:
+            logger.warning(
+                "Failed to evaluate feature %s for user %s",
+                feature_key,
+                user_id,
+                exc_info=True,
+            )
+            return None
+
+    async def _record_feature_exposure(
+        self,
+        user_id: int,
+        feature_key: str,
+        *,
+        surface: str,
+        metadata: dict[str, object] | None = None,
+    ) -> None:
+        try:
+            await self._rest.record_feature_exposure(
+                user_id,
+                feature_key,
+                surface=surface,
+                metadata=metadata or {},
+            )
+        except RestApiError:
+            logger.warning(
+                "Failed to record feature exposure for %s and user %s",
+                feature_key,
+                user_id,
+                exc_info=True,
+            )
+
+    async def _ensure_feature_enabled(
+        self,
+        update: Update,
+        user_settings: UserSettings,
+        feature_key: str,
+        *,
+        surface: str,
+        expose: bool = True,
+        alert: bool = False,
+    ) -> bool:
+        user_id = update.effective_user.id
+        decision = await self._feature_decision(user_id, feature_key)
+        if decision is None:
+            return True
+        if not decision.enabled:
+            text = self._t(user_settings.ui_lang, "feature.unavailable")
+            if alert and update.callback_query is not None:
+                await update.callback_query.answer(text, show_alert=True)
+            elif update.message is not None:
+                await update.message.reply_text(text)
+            elif update.callback_query is not None and update.callback_query.message:
+                await update.callback_query.message.reply_text(text)
+            return False
+        if expose:
+            await self._record_feature_exposure(
+                user_id,
+                feature_key,
+                surface=surface,
+                metadata={"variant": decision.variant_key or "on"},
+            )
+        return True
+
+    async def _available_ui_languages(self, user_id: int) -> tuple[str, ...]:
+        decision = await self._feature_decision(user_id, RU_LANGUAGE_FEATURE_KEY)
+        if decision is None or decision.enabled:
+            return ("en", "ru")
+        return ("en",)
+
     async def _edit_transcript_with_correction(
         self,
         transcript_message,
@@ -209,10 +296,28 @@ class BotHandlers:
             return
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
+        try:
+            await self._rest.create_analytics_event(
+                event_name="user.started",
+                user_id=user_id,
+                metadata={
+                    "username_present": update.effective_user.username is not None,
+                    "ui_lang": user_settings.ui_lang,
+                },
+            )
+        except RestApiError:
+            logger.warning(
+                "Failed to record start event for user %s",
+                user_id,
+                exc_info=True,
+            )
         if user_settings.pronouns is None:
+            languages = await self._available_ui_languages(user_id)
             await update.message.reply_text(
                 format_onboarding_intro(self._translator, user_settings),
-                reply_markup=onboarding_language_keyboard(self._translator),
+                reply_markup=onboarding_language_keyboard_for(
+                    self._translator, languages
+                ),
             )
             return
         await update.message.reply_text(
@@ -225,9 +330,17 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         choice = query.data.split(":", 1)[1]
+        if choice == "ru":
+            decision = await self._feature_decision(user_id, RU_LANGUAGE_FEATURE_KEY)
+            if decision is not None and not decision.enabled:
+                current = await self._settings_service.get_settings(user_id)
+                await query.answer(
+                    self._t(current.ui_lang, "feature.unavailable"), show_alert=True
+                )
+                return
+        await query.answer()
         try:
             updated = await self._settings_service.set_ui_language(user_id, choice)
         except ValueError:
@@ -249,16 +362,62 @@ class BotHandlers:
     async def help_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not await self._guard_general(update):
             return
-        user_settings = await self._settings_service.get_settings(update.effective_user.id)
-        await update.message.reply_text(
-            self._t(user_settings.ui_lang, "help.text")
-        )
+        user_id = update.effective_user.id
+        user_settings = await self._settings_service.get_settings(user_id)
+        decision = await self._help_copy_decision(user_id)
+        text = self._help_text(user_settings.ui_lang, decision)
+        await update.message.reply_text(text)
+        if decision is not None and decision.enabled:
+            try:
+                await self._rest.record_feature_exposure(
+                    user_id,
+                    HELP_COPY_FEATURE_KEY,
+                    surface="bot.help",
+                    metadata={"variant": decision.variant_key or "on"},
+                )
+            except RestApiError:
+                logger.warning(
+                    "Failed to record feature exposure for %s and user %s",
+                    HELP_COPY_FEATURE_KEY,
+                    user_id,
+                    exc_info=True,
+                )
+
+    async def _help_copy_decision(self, user_id: int) -> FeatureDecision | None:
+        try:
+            decision = await self._rest.evaluate_feature(user_id, HELP_COPY_FEATURE_KEY)
+        except RestApiError:
+            logger.warning(
+                "Failed to evaluate feature %s for user %s",
+                HELP_COPY_FEATURE_KEY,
+                user_id,
+                exc_info=True,
+            )
+            return None
+        if not decision.enabled:
+            return None
+        return decision
+
+    def _help_text(self, lang: str, decision: FeatureDecision | None) -> str:
+        text = self._t(lang, "help.text")
+        if decision is None or not decision.enabled:
+            return text
+        if decision.variant_key == "guided":
+            return f"{text}\n\n{self._t(lang, 'help.v2.guided_tip')}"
+        return text
 
     async def level_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not await self._guard_general(update):
             return
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            LEVEL_SETTINGS_FEATURE_KEY,
+            surface="bot.command.level",
+        ):
+            return
         await update.message.reply_text(
             self._t(lang, "levels.choose"),
             reply_markup=level_keyboard(self._translator, lang),
@@ -268,10 +427,18 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
+        if user_settings.pronouns is not None and not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            LEVEL_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.level",
+            alert=True,
+        ):
+            return
+        await query.answer()
         level = query.data.split(":", 1)[1]
         try:
             updated = await self._settings_service.set_level(user_id, level)
@@ -297,6 +464,13 @@ class BotHandlers:
             return
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            TOPIC_SETTINGS_FEATURE_KEY,
+            surface="bot.command.topics",
+        ):
+            return
         await update.message.reply_text(
             self._t(lang, "topics.choose"),
             reply_markup=topic_keyboard(self._translator, lang),
@@ -306,9 +480,17 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            TOPIC_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.change_topic",
+            alert=True,
+        ):
+            return
+        await query.answer()
         await query.message.reply_text(
             self._t(lang, "topics.choose"),
             reply_markup=topic_keyboard(self._translator, lang),
@@ -318,10 +500,18 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            TOPIC_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.topic_custom",
+            alert=True,
+        ):
+            return
+        await query.answer()
         await self._settings_service.begin_custom_topic(user_id)
         await query.edit_message_text(self._t(lang, "topics.custom_prompt"))
 
@@ -329,10 +519,18 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            TOPIC_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.topic",
+            alert=True,
+        ):
+            return
+        await query.answer()
         topic = query.data.split(":", 1)[1]
         was_awaiting = user_settings.awaiting_topic_change_opener
         try:
@@ -356,6 +554,13 @@ class BotHandlers:
             return
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            CORRECTION_SETTINGS_FEATURE_KEY,
+            surface="bot.command.corrections",
+        ):
+            return
         await update.message.reply_text(
             self._t(lang, "corrections.choose"),
             reply_markup=corrections_keyboard(self._translator, lang),
@@ -365,10 +570,18 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            CORRECTION_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.corrections",
+            alert=True,
+        ):
+            return
+        await query.answer()
         mode = query.data.split(":", 1)[1]
         try:
             updated = await self._settings_service.set_corrections(user_id, mode)
@@ -388,6 +601,13 @@ class BotHandlers:
             return
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            REPLY_MODE_SETTINGS_FEATURE_KEY,
+            surface="bot.command.reply_mode",
+        ):
+            return
         await update.message.reply_text(
             self._t(lang, "reply_mode.choose"),
             reply_markup=reply_mode_keyboard(self._translator, lang),
@@ -397,10 +617,18 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            REPLY_MODE_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.reply_mode",
+            alert=True,
+        ):
+            return
+        await query.answer()
         mode = query.data.split(":", 1)[1]
         try:
             updated = await self._settings_service.set_reply_mode(user_id, mode)
@@ -420,6 +648,13 @@ class BotHandlers:
             return
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            VOICE_SPEED_SETTINGS_FEATURE_KEY,
+            surface="bot.command.voice_speed",
+        ):
+            return
         await update.message.reply_text(
             self._t(lang, "voice_speed.choose"),
             reply_markup=voice_speed_keyboard(self._translator, lang),
@@ -429,10 +664,18 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            VOICE_SPEED_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.voice_speed",
+            alert=True,
+        ):
+            return
+        await query.answer()
         speed = query.data.split(":", 1)[1]
         try:
             updated = await self._settings_service.set_voice_speed(user_id, speed)
@@ -452,6 +695,13 @@ class BotHandlers:
             return
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            PRONOUN_SETTINGS_FEATURE_KEY,
+            surface="bot.command.pronouns",
+        ):
+            return
         await update.message.reply_text(
             self._t(lang, "pronouns.choose"),
             reply_markup=pronouns_keyboard(self._translator, lang),
@@ -461,12 +711,20 @@ class BotHandlers:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
         value = query.data.split(":", 1)[1]
         was_onboarding = user_settings.pronouns is None
+        if not was_onboarding and not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            PRONOUN_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.pronouns",
+            alert=True,
+        ):
+            return
+        await query.answer()
         try:
             updated = await self._settings_service.set_pronouns(user_id, value)
         except ValueError:
@@ -476,6 +734,22 @@ class BotHandlers:
             await query.edit_message_text(
                 format_ready(self._translator, updated)
             )
+            try:
+                await self._rest.create_analytics_event(
+                    event_name="onboarding.completed",
+                    user_id=user_id,
+                    metadata={
+                        "ui_lang": updated.ui_lang,
+                        "level": updated.level,
+                        "pronouns": updated.pronouns or "",
+                    },
+                )
+            except RestApiError:
+                logger.warning(
+                    "Failed to record onboarding completion for user %s",
+                    user_id,
+                    exc_info=True,
+                )
             if query.message is not None:
                 await set_user_commands(
                     context.bot,
@@ -496,10 +770,19 @@ class BotHandlers:
     async def language_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not await self._guard_general(update):
             return
-        user_settings = await self._settings_service.get_settings(update.effective_user.id)
+        user_id = update.effective_user.id
+        user_settings = await self._settings_service.get_settings(user_id)
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            LANGUAGE_SETTINGS_FEATURE_KEY,
+            surface="bot.command.language",
+        ):
+            return
+        languages = await self._available_ui_languages(user_id)
         await update.message.reply_text(
             format_language_menu(self._translator, user_settings),
-            reply_markup=language_keyboard(self._translator, user_settings),
+            reply_markup=language_keyboard(self._translator, user_settings, languages),
         )
 
     async def ui_language_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -507,7 +790,24 @@ class BotHandlers:
             return
         query = update.callback_query
         user_id = update.effective_user.id
+        user_settings = await self._settings_service.get_settings(user_id)
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            LANGUAGE_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.ui_language",
+            expose=False,
+            alert=True,
+        ):
+            return
         value = query.data.split(":", 1)[1]
+        languages = await self._available_ui_languages(user_id)
+        if value not in languages:
+            await query.answer(
+                self._t(user_settings.ui_lang, "feature.unavailable"),
+                show_alert=True,
+            )
+            return
         try:
             updated = await self._settings_service.set_ui_language(user_id, value)
         except ValueError:
@@ -532,22 +832,31 @@ class BotHandlers:
             )
         await query.edit_message_text(
             format_language_menu(self._translator, updated),
-            reply_markup=language_keyboard(self._translator, updated),
+            reply_markup=language_keyboard(self._translator, updated, languages),
         )
 
     async def explanations_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not await self._guard_general(update):
             return
         query = update.callback_query
-        await query.answer()
         user_id = update.effective_user.id
         user_settings = await self._settings_service.get_settings(user_id)
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            LANGUAGE_SETTINGS_FEATURE_KEY,
+            surface="bot.callback.explanations",
+            alert=True,
+        ):
+            return
+        await query.answer()
+        languages = await self._available_ui_languages(user_id)
         updated = await self._settings_service.set_explanations_in_your_language(
             user_id, not user_settings.explanations_in_your_language
         )
         await query.edit_message_text(
             format_language_menu(self._translator, updated),
-            reply_markup=language_keyboard(self._translator, updated),
+            reply_markup=language_keyboard(self._translator, updated, languages),
         )
 
     async def reset_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -557,6 +866,13 @@ class BotHandlers:
         user_settings = await self._settings_service.get_settings(user_id)
         lang = user_settings.ui_lang
         if not await self._ensure_onboarding_complete(update, user_settings):
+            return
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            RESET_CONVERSATION_FEATURE_KEY,
+            surface="bot.command.reset",
+        ):
             return
         await self._settings_service.reset_conversation(user_id)
         await update.message.reply_text(
@@ -604,6 +920,13 @@ class BotHandlers:
         lang = user_settings.ui_lang
         text = update.message.text or ""
         was_awaiting = user_settings.awaiting_topic_change_opener
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            TOPIC_SETTINGS_FEATURE_KEY,
+            surface="bot.custom_topic_text",
+        ):
+            return
         try:
             updated = await self._settings_service.set_custom_topic(user_id, text)
         except ValueError:
@@ -654,12 +977,23 @@ class BotHandlers:
                 await transcript_message.delete()
                 await update.message.reply_text(self._t(lang, "error.stt_empty"))
                 return
-            await transcript_message.edit_text(transcript)
-            await transcript_message.edit_reply_markup(
-                reply_markup=stt_report_keyboard(
-                    self._translator, lang, transcript_message.message_id
-                )
+            report_decision = await self._feature_decision(
+                user_id, STT_CORRECTION_REPORTS_FEATURE_KEY
             )
+            await transcript_message.edit_text(transcript)
+            if report_decision is None or report_decision.enabled:
+                await transcript_message.edit_reply_markup(
+                    reply_markup=stt_report_keyboard(
+                        self._translator, lang, transcript_message.message_id
+                    )
+                )
+                if report_decision is not None:
+                    await self._record_feature_exposure(
+                        user_id,
+                        STT_CORRECTION_REPORTS_FEATURE_KEY,
+                        surface="bot.voice.stt_report_button",
+                        metadata={"variant": report_decision.variant_key or "on"},
+                    )
             await self._handle_practice_input(
                 update,
                 context,
@@ -676,6 +1010,14 @@ class BotHandlers:
         query = update.callback_query
         user_settings = await self._settings_service.get_settings(update.effective_user.id)
         lang = user_settings.ui_lang
+        if not await self._ensure_feature_enabled(
+            update,
+            user_settings,
+            STT_CORRECTION_REPORTS_FEATURE_KEY,
+            surface="bot.callback.stt_report",
+            alert=True,
+        ):
+            return
         message_id = int(query.data.split(":", 1)[1])
         chat_id = query.message.chat_id
         user_id = update.effective_user.id
@@ -739,6 +1081,10 @@ class BotHandlers:
             transcript = transcript_message
             if transcript is None:
                 transcript = await update.message.reply_text(text, parse_mode=None)
+            request_id = (
+                f"telegram:{update.effective_chat.id}:{update.effective_message.message_id}:"
+                f"{input_source}"
+            )
 
             try:
                 response = await self._rest.process_message(
@@ -747,6 +1093,8 @@ class BotHandlers:
                     correction_mode,
                     input_source=input_source,
                     stt_ms=stt_ms,
+                    request_id=request_id,
+                    idempotency_key=request_id,
                 )
             except RestApiError:
                 await self._report_integration_error(

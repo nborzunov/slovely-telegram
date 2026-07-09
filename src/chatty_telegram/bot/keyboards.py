@@ -50,6 +50,12 @@ def change_topic_keyboard(translator: Translator, lang: str) -> InlineKeyboardMa
 
 
 def onboarding_language_keyboard(translator: Translator) -> InlineKeyboardMarkup:
+    return onboarding_language_keyboard_for(translator, UI_LANGUAGES)
+
+
+def onboarding_language_keyboard_for(
+    translator: Translator, languages: tuple[str, ...] | list[str]
+) -> InlineKeyboardMarkup:
     buttons = [
         [
             InlineKeyboardButton(
@@ -57,13 +63,15 @@ def onboarding_language_keyboard(translator: Translator) -> InlineKeyboardMarkup
                 callback_data=f"onboarding_lang:{value}",
             )
         ]
-        for value in UI_LANGUAGES
+        for value in languages
     ]
     return InlineKeyboardMarkup(buttons)
 
 
 def language_keyboard(
-    translator: Translator, settings: UserSettings
+    translator: Translator,
+    settings: UserSettings,
+    languages: tuple[str, ...] | list[str] = UI_LANGUAGES,
 ) -> InlineKeyboardMarkup:
     lang = settings.ui_lang
     rows = [
@@ -72,7 +80,7 @@ def language_keyboard(
                 translator.t(lang, f"language.{value}"),
                 callback_data=f"ui_lang:{value}",
             )
-            for value in UI_LANGUAGES
+            for value in languages
         ]
     ]
     if settings.explanations_in_your_language:

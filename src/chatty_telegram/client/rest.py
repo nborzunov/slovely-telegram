@@ -5,6 +5,7 @@ import logging
 from typing import Any
 
 import httpx
+from pydantic import BaseModel, Field
 
 from chatty_telegram.config import Settings
 from chatty_telegram.models import (
@@ -35,6 +36,18 @@ class AccessInfo(AccessCheckResult):
     rate_limit_long_days: float = 7.0
 
 
+class FeatureDecision(BaseModel):
+    feature_key: str
+    enabled: bool
+    variant_key: str | None = None
+    experiment_key: str | None = None
+    assignment_id: int | None = None
+    experiment_assignment_id: int | None = None
+    reason: str
+    bucket: int | None = None
+    tracking_context: dict[str, Any] = Field(default_factory=dict)
+
+
 class RestClient:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
@@ -47,9 +60,10 @@ class RestClient:
     def _headers(self) -> dict[str, str]:
         return {"Authorization": f"Bearer {self._settings.chatty_rest_api_token}"}
 
-    async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
+    async def _request(self, method: str, path: str, *, timeout: float | None = None, **kwargs: Any) -> Any:
         url = f"{self._settings.chatty_rest_url}{path}"
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        client_timeout = timeout if timeout is not None else 120.0
+        async with httpx.AsyncClient(timeout=client_timeout) as client:
             response = await client.request(method, url, headers=self._headers(), **kwargs)
         if response.status_code >= 400:
             detail = response.text
@@ -106,7 +120,16 @@ class RestClient:
         *,
         input_source: str = "text",
         stt_ms: int | None = None,
+        request_id: str | None = None,
+        idempotency_key: str | None = None,
+        caller_timeout_ms: int | None = None,
     ) -> MessageResponse:
+        import os
+        if caller_timeout_ms is None:
+            caller_timeout_ms = int(os.getenv("PRACTICE_TURN_TIMEOUT_MS", "45000"))
+        
+        http_timeout = (caller_timeout_ms / 1000.0) + 5.0
+
         data = await self._request(
             "POST",
             f"/v1/messages?user_id={user_id}",
@@ -116,7 +139,11 @@ class RestClient:
                 "input_source": input_source,
                 "stt_ms": stt_ms,
                 "record_usage": True,
+                "request_id": request_id,
+                "idempotency_key": idempotency_key,
+                "caller_timeout_ms": caller_timeout_ms,
             },
+            timeout=http_timeout,
         )
         audio = None
         if data.get("reply_audio_base64"):
@@ -221,3 +248,62 @@ class RestClient:
             if exc.status_code == 409:
                 return False
             raise
+
+    async def evaluate_feature(self, user_id: int, feature_key: str) -> FeatureDecision:
+        data = await self._request(
+            "GET",
+            f"/v1/features/{feature_key}/evaluate",
+            params={"user_id": user_id},
+        )
+        return FeatureDecision.model_validate(data)
+
+    async def record_feature_exposure(
+        self,
+        user_id: int,
+        feature_key: str,
+        *,
+        request_id: str | None = None,
+        surface: str = "bot",
+        metadata: dict[str, Any] | None = None,
+    ) -> FeatureDecision:
+        data = await self._request(
+            "POST",
+            f"/v1/features/{feature_key}/exposures",
+            json={
+                "user_id": user_id,
+                "request_id": request_id,
+                "surface": surface,
+                "metadata": metadata or {},
+            },
+        )
+        return FeatureDecision.model_validate(data["decision"])
+
+    async def create_analytics_event(
+        self,
+        *,
+        event_name: str,
+        source_service: str = "chatty-telegram",
+        user_id: int | None = None,
+        request_id: str | None = None,
+        feature_key: str | None = None,
+        experiment_key: str | None = None,
+        variant_key: str | None = None,
+        assignment_id: int | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> int:
+        data = await self._request(
+            "POST",
+            "/v1/analytics/events",
+            json={
+                "event_name": event_name,
+                "source_service": source_service,
+                "user_id": user_id,
+                "request_id": request_id,
+                "feature_key": feature_key,
+                "experiment_key": experiment_key,
+                "variant_key": variant_key,
+                "assignment_id": assignment_id,
+                "metadata": metadata or {},
+            },
+        )
+        return int(data["id"])

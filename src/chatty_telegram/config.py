@@ -87,11 +87,11 @@ class Settings:
         rest_url = _resolve_rest_url(
             _env_str("CHATTY_REST_URL", "http://localhost:8080")
         )
-        rest_token = _env_str("CHATTY_REST_API_TOKEN")
+        rest_token = _env_str("TELEGRAM_REST_API_TOKEN") or _env_str("CHATTY_REST_API_TOKEN")
         if not token:
             raise ValueError("TELEGRAM_BOT_TOKEN is required")
         if not rest_token:
-            raise ValueError("CHATTY_REST_API_TOKEN is required")
+            raise ValueError("TELEGRAM_REST_API_TOKEN or CHATTY_REST_API_TOKEN is required")
         mode = _env_str("TELEGRAM_MODE", "polling").lower()
         if mode not in {"polling", "webhook"}:
             raise ValueError("TELEGRAM_MODE must be polling or webhook")
