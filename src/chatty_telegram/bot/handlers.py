@@ -16,6 +16,29 @@ from telegram.ext import (
     filters,
 )
 
+# Monkeypatch Update.effective_user to return a proxy containing the resolved internal user ID
+original_effective_user = Update.effective_user
+
+class UserProxy:
+    def __init__(self, obj, resolved_id):
+        self._obj = obj
+        self._resolved_id = resolved_id
+    def __getattr__(self, name):
+        if name == "id":
+            return self._resolved_id
+        return getattr(self._obj, name)
+    def __repr__(self):
+        return repr(self._obj)
+
+@property
+def custom_effective_user(self):
+    user = original_effective_user.fget(self)
+    if user is not None and getattr(self, "_resolved_user_id", None) is not None:
+        return UserProxy(user, self._resolved_user_id)
+    return user
+
+Update.effective_user = custom_effective_user
+
 from chatty_telegram.bot.admin_notify import notify_admins_integration_error
 from chatty_telegram.bot.chat_action import keep_chat_action
 from chatty_telegram.bot.commands import register_bot_commands, set_user_commands
@@ -81,15 +104,26 @@ class BotHandlers:
     def _telegram_user(self, update: Update):
         return update.effective_user
 
-    async def _upsert_user(self, update: Update):
+    async def _upsert_user(self, update: Update) -> int:
+        if getattr(update, "_resolved_user_id", None) is not None:
+            return update._resolved_user_id
         user = self._telegram_user(update)
+        if user is None:
+            return 0
+
+        telegram_id = user.id
+        if hasattr(user, "_obj"):
+            telegram_id = user._obj.id
+
         username = user.username if isinstance(user.username, str) else None
         first_name = user.first_name if isinstance(user.first_name, str) else None
-        return await self._rest.upsert_user(
-            user.id,
+        user_id = await self._rest.telegram_service_upsert(
+            telegram_id,
             username=username,
             first_name=first_name,
         )
+        update._resolved_user_id = user_id
+        return user_id
 
     async def _reply_access_denied(
         self, update: Update, user_settings: UserSettings, result

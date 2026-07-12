@@ -181,3 +181,37 @@ async def test_rest_client_process_message_sends_idempotency(monkeypatch) -> Non
     )
 
     assert response.reply == "Zdravo!"
+
+
+@pytest.mark.asyncio
+async def test_rest_client_telegram_service_upsert(monkeypatch) -> None:
+    from chatty_telegram.client.rest import RestClient
+    from chatty_telegram.config import Settings
+    from pathlib import Path
+
+    settings = Settings(
+        telegram_bot_token="t",
+        chatty_rest_url="http://rest.test",
+        chatty_rest_api_token="secret",
+        locales_dir=Path("/tmp"),
+        admin_telegram_ids=frozenset(),
+    )
+    client = RestClient(settings)
+
+    async def fake_request(method: str, path: str, **kwargs):
+        assert method == "POST"
+        assert path == "/v1/auth/telegram-service"
+        payload = kwargs["json"]
+        assert payload["telegram_id"] == 12345
+        assert payload["username"] == "username"
+        assert payload["first_name"] == "FirstName"
+        return {"user_id": 42}
+
+    monkeypatch.setattr(client, "_request", fake_request)
+
+    user_id = await client.telegram_service_upsert(
+        12345,
+        username="username",
+        first_name="FirstName",
+    )
+    assert user_id == 42

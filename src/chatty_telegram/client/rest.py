@@ -80,15 +80,19 @@ class RestClient:
         data = await self._request("GET", "/v1/bot/meta")
         self._admin_ids = frozenset(data.get("admin_telegram_ids", []))
 
-    async def upsert_user(
-        self, user_id: int, *, username: str | None, first_name: str | None
-    ) -> UserRecord:
+    async def telegram_service_upsert(
+        self, telegram_id: int, *, username: str | None, first_name: str | None
+    ) -> int:
         data = await self._request(
             "POST",
-            f"/v1/users/{user_id}/upsert",
-            json={"username": username, "first_name": first_name},
+            "/v1/auth/telegram-service",
+            json={
+                "telegram_id": telegram_id,
+                "username": username,
+                "first_name": first_name,
+            },
         )
-        return UserRecord.model_validate(data)
+        return int(data["user_id"])
 
     async def check_access(self, user_id: int, *, billable: bool = False) -> AccessInfo:
         check = "billable" if billable else "general"

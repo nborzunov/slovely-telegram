@@ -57,7 +57,7 @@ async def test_help_command_uses_feature_decision_and_records_visible_exposure(
     translator: Translator,
 ) -> None:
     rest = MagicMock()
-    rest.upsert_user = AsyncMock()
+    rest.telegram_service_upsert = AsyncMock(return_value=99)
     rest.check_access = AsyncMock(return_value=AccessInfo(allowed=True))
     rest.evaluate_feature = AsyncMock(
         return_value=FeatureDecision(
@@ -97,7 +97,7 @@ async def test_help_command_falls_back_without_exposure_when_feature_eval_fails(
     translator: Translator,
 ) -> None:
     rest = MagicMock()
-    rest.upsert_user = AsyncMock()
+    rest.telegram_service_upsert = AsyncMock(return_value=99)
     rest.check_access = AsyncMock(return_value=AccessInfo(allowed=True))
     rest.evaluate_feature = AsyncMock(side_effect=RestApiError(503, "down"))
     rest.record_feature_exposure = AsyncMock()
@@ -114,7 +114,7 @@ async def test_disabled_command_flag_blocks_level_command(
     translator: Translator,
 ) -> None:
     rest = MagicMock()
-    rest.upsert_user = AsyncMock()
+    rest.telegram_service_upsert = AsyncMock(return_value=99)
     rest.check_access = AsyncMock(return_value=AccessInfo(allowed=True))
     rest.evaluate_feature = AsyncMock(
         return_value=FeatureDecision(
@@ -137,7 +137,7 @@ async def test_disabled_russian_language_flag_hides_russian_onboarding(
     translator: Translator,
 ) -> None:
     rest = MagicMock()
-    rest.upsert_user = AsyncMock()
+    rest.telegram_service_upsert = AsyncMock(return_value=99)
     rest.check_access = AsyncMock(return_value=AccessInfo(allowed=True))
     rest.evaluate_feature = AsyncMock(
         return_value=FeatureDecision(
