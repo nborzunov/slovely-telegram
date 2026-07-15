@@ -311,3 +311,20 @@ class RestClient:
             },
         )
         return int(data["id"])
+
+    async def get_pending_phrase_broadcast(self) -> "PhraseOfTheDayResponse | None":
+        from chatty_telegram.models import PhraseOfTheDayResponse
+        data = await self._request("GET", "/v1/admin/phrase-of-the-day/pending-broadcast")
+        return PhraseOfTheDayResponse(**data) if data else None
+
+    async def mark_phrase_broadcasted(self, phrase_id: int) -> None:
+        await self._request("POST", f"/v1/admin/phrase-of-the-day/{phrase_id}/mark-broadcasted")
+
+    async def get_all_telegram_ids(self) -> list[int]:
+        return await self._request("GET", "/v1/users/telegram-ids")
+
+    async def send_phrase_feedback(self, phrase_id: int, action: str) -> None:
+        await self._request("POST", "/v1/telegram/callback-query/phrase-feedback", json={
+            "phrase_id": phrase_id,
+            "action": action
+        })

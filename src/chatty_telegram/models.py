@@ -165,3 +165,18 @@ def validate_pronouns(value: str) -> Pronouns:
     if value not in PRONOUNS:
         raise ValueError(f"Invalid pronouns: {value}")
     return value  # type: ignore[return-value]
+
+from datetime import date, datetime
+class PhraseOfTheDayResponse(BaseModel):
+    id: int
+    phrase_text: str
+    date_sent: datetime
+    translation: str | None = None
+    examples: list[str] | None = None
+    useful_count: int
+    not_useful_count: int
+    telegram_broadcasted: bool
+
+class PhraseFeedbackRequest(BaseModel):
+    phrase_id: int
+    action: Literal["useful", "not_useful"]

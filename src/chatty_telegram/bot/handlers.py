@@ -18,6 +18,7 @@ from telegram.ext import (
 
 # Monkeypatch Update.effective_user to return a proxy containing the resolved internal user ID
 original_effective_user = Update.effective_user
+_resolved_user_ids = {}
 
 class UserProxy:
     def __init__(self, obj, resolved_id):
@@ -33,8 +34,9 @@ class UserProxy:
 @property
 def custom_effective_user(self):
     user = original_effective_user.fget(self)
-    if user is not None and getattr(self, "_resolved_user_id", None) is not None:
-        return UserProxy(user, self._resolved_user_id)
+    resolved_id = _resolved_user_ids.get(self.update_id)
+    if user is not None and resolved_id is not None:
+        return UserProxy(user, resolved_id)
     return user
 
 Update.effective_user = custom_effective_user
@@ -122,7 +124,12 @@ class BotHandlers:
             username=username,
             first_name=first_name,
         )
-        update._resolved_user_id = user_id
+        _resolved_user_ids[update.update_id] = user_id
+        if len(_resolved_user_ids) > 10000:
+            # Simple eviction to prevent memory leak
+            keys_to_delete = list(_resolved_user_ids.keys())[:5000]
+            for k in keys_to_delete:
+                _resolved_user_ids.pop(k, None)
         return user_id
 
     async def _reply_access_denied(
@@ -1215,6 +1222,7 @@ def build_application(
         .post_init(_post_init)
         .build()
     )
+    app.bot_data["rest"] = rest
     app.add_handler(CommandHandler("start", handlers.start))
     app.add_handler(CommandHandler("help", handlers.help_command))
     app.add_handler(CommandHandler("level", handlers.level_command))
@@ -1262,6 +1270,15 @@ def build_application(
     app.add_handler(
         CallbackQueryHandler(handlers.stt_report_callback, pattern=r"^stt_report:")
     )
+    
+    from chatty_telegram.bot.phrase_job import phrase_feedback_callback, broadcast_phrase_job
+    app.add_handler(
+        CallbackQueryHandler(phrase_feedback_callback, pattern=r"^phrase_feedback:")
+    )
+
+    if app.job_queue:
+        app.job_queue.run_repeating(broadcast_phrase_job, interval=60, first=10)
+    
     app.add_handler(MessageHandler(filters.COMMAND, handlers.unknown_command))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handlers.text_message))
     app.add_handler(MessageHandler(filters.VOICE, handlers.voice_message))
