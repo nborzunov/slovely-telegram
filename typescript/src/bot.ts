@@ -111,18 +111,19 @@ function paywallPayload(body: unknown): { message: string; checkoutUrl: string |
 
 async function replyWithPaywall(
   context: Context,
-  translator: Translator,
-  prefs: UserSettings,
   body: unknown,
   messageId?: number,
 ): Promise<void> {
   const payload = paywallPayload(body);
-  const message = payload?.message ?? translator.t(prefs.ui_lang, "paywall.message");
+  const detail =
+    typeof body === "object" &&
+    body !== null &&
+    typeof (body as { detail?: string }).detail === "string"
+      ? (body as { detail: string }).detail
+      : "Payment required";
+  const message = payload?.message ?? detail;
   const keyboard = payload?.checkoutUrl
-    ? new InlineKeyboard().url(
-        translator.t(prefs.ui_lang, "paywall.subscribe_button"),
-        payload.checkoutUrl,
-      )
+    ? new InlineKeyboard().url("Subscribe", payload.checkoutUrl)
     : undefined;
   if (messageId !== undefined) {
     await context.api.editMessageText(context.chat?.id ?? 0, messageId, message, {
@@ -354,13 +355,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
       if (error instanceof RestClientError && error.status === 403) {
-        await replyWithPaywall(
-          context,
-          translator,
-          prefs,
-          error.body,
-          transcriptMessage.message_id,
-        );
+        await replyWithPaywall(context, error.body, transcriptMessage.message_id);
         return;
       }
       throw error;
@@ -416,13 +411,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
       if (error instanceof RestClientError && error.status === 403) {
-        await replyWithPaywall(
-          context,
-          translator,
-          prefs,
-          error.body,
-          transcriptMessage.message_id,
-        );
+        await replyWithPaywall(context, error.body, transcriptMessage.message_id);
         return;
       }
       throw error;
