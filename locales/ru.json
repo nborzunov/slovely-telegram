@@ -72,6 +72,8 @@
   "access.banned": "Твой доступ к боту ограничен.",
   "access.rate_limit_short": "Ты достиг лимита {count} сообщений за {hours} ч. Продолжить можно в {reset}.",
   "access.rate_limit_long": "Ты достиг лимита {count} сообщений за {days} дн. Продолжить можно в {reset}.",
+  "paywall.message": "Ты использовал все 10 бесплатных сообщений для практики. Оформи подписку, чтобы продолжить заниматься словенским с Chatty.",
+  "paywall.subscribe_button": "Оформить подписку",
   "topics.everyday": "☀️ Повседневное",
   "topics.shopping": "🛒 Покупки и дела",
   "topics.housing": "🏠 Жильё",

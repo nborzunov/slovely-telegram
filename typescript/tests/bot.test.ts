@@ -135,4 +135,62 @@ describe("Telegram bot", () => {
     });
     expect(putVoiceReplyTranscription).toHaveBeenCalledWith(99, 20, "Kako si?");
   });
+
+  it("shows paywall with subscribe button when quota is exceeded", async () => {
+    const { RestClientError } = await import("../src/rest-client.js");
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      processMessage: vi.fn().mockRejectedValue(
+        new RestClientError("REST request failed with 403", 403, {
+          detail: "You've used all 10 free practice messages.",
+          paywall: {
+            message: "You've used all 10 free practice messages.",
+            checkout_url: "https://checkout.stripe.com/test",
+          },
+        }),
+      ),
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi.fn().mockResolvedValue(settings),
+      effectiveCorrectionMode: vi.fn().mockReturnValue("comprehensive"),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        ({
+          "paywall.message": "Subscribe to continue.",
+          "paywall.subscribe_button": "Subscribe",
+        })[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 10, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 3,
+      message: {
+        message_id: 3,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "Jaz gre.",
+      },
+    });
+
+    expect(calls.find(({ method }) => method === "editMessageText")?.payload).toMatchObject({
+      message_id: 10,
+      text: "You've used all 10 free practice messages.",
+      reply_markup: {
+        inline_keyboard: [[{ text: "Subscribe", url: "https://checkout.stripe.com/test" }]],
+      },
+    });
+    expect(calls.some(({ method }) => method === "sendVoice")).toBe(false);
+  });
 });

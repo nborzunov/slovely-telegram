@@ -101,6 +101,38 @@ async function authorize(
   return null;
 }
 
+function paywallPayload(body: unknown): { message: string; checkoutUrl: string | null } | null {
+  if (typeof body !== "object" || body === null) return null;
+  const paywall = (body as { paywall?: { message?: string; checkout_url?: string | null } })
+    .paywall;
+  if (!paywall?.message) return null;
+  return { message: paywall.message, checkoutUrl: paywall.checkout_url ?? null };
+}
+
+async function replyWithPaywall(
+  context: Context,
+  translator: Translator,
+  prefs: UserSettings,
+  body: unknown,
+  messageId?: number,
+): Promise<void> {
+  const payload = paywallPayload(body);
+  const message = payload?.message ?? translator.t(prefs.ui_lang, "paywall.message");
+  const keyboard = payload?.checkoutUrl
+    ? new InlineKeyboard().url(
+        translator.t(prefs.ui_lang, "paywall.subscribe_button"),
+        payload.checkoutUrl,
+      )
+    : undefined;
+  if (messageId !== undefined) {
+    await context.api.editMessageText(context.chat?.id ?? 0, messageId, message, {
+      ...(keyboard ? { reply_markup: keyboard } : {}),
+    });
+    return;
+  }
+  await context.reply(message, ...(keyboard ? [{ reply_markup: keyboard }] : []));
+}
+
 async function current(
   context: Context,
   dependencies: Dependencies,
@@ -172,7 +204,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const prefs = await rest.resetConversation(userId);
     await context.reply(translator.t(prefs.ui_lang, "reset.done"));
     const opener = await rest.generateOpener(userId);
-    if (opener.reply) await context.reply(opener.reply);
+    await sendPracticeReply(context, rest, translator, prefs, opener);
   });
 
   bot.callbackQuery("topic_custom", async (context) => {
@@ -303,22 +335,36 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     if (userId === null) return;
     const prefs = await settings.get(userId);
     const transcriptMessage = await context.reply("…");
-    const response = await rest.processMessage(
-      userId,
-      context.message.text,
-      settings.effectiveCorrectionMode(prefs),
-    );
-    await applyCorrection(
-      context,
-      translator,
-      prefs,
-      transcriptMessage.message_id,
-      context.message.text,
-      response.correction,
-      "text",
-      !response.integration_errors.some((error) => error.step === "correction"),
-    );
-    await sendPracticeReply(context, rest, translator, prefs, response);
+    try {
+      const response = await rest.processMessage(
+        userId,
+        context.message.text,
+        settings.effectiveCorrectionMode(prefs),
+      );
+      await applyCorrection(
+        context,
+        translator,
+        prefs,
+        transcriptMessage.message_id,
+        context.message.text,
+        response.correction,
+        "text",
+        !response.integration_errors.some((error) => error.step === "correction"),
+      );
+      await sendPracticeReply(context, rest, translator, prefs, response);
+    } catch (error) {
+      if (error instanceof RestClientError && error.status === 403) {
+        await replyWithPaywall(
+          context,
+          translator,
+          prefs,
+          error.body,
+          transcriptMessage.message_id,
+        );
+        return;
+      }
+      throw error;
+    }
   });
 
   bot.on("message:voice", async (context) => {
@@ -344,29 +390,43 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         voiceFileId: context.message.voice.file_id,
       },
     );
-    const response = await rest.processMessage(
-      userId,
-      transcript.text,
-      settings.effectiveCorrectionMode(prefs),
-      { inputSource: "voice", sttMs: transcript.latencyMs },
-    );
-    await applyCorrection(
-      context,
-      translator,
-      prefs,
-      transcriptMessage.message_id,
-      transcript.text,
-      response.correction,
-      "voice",
-      !response.integration_errors.some((error) => error.step === "correction"),
-    );
-    await context.api.editMessageReplyMarkup(context.chat.id, transcriptMessage.message_id, {
-      reply_markup: new InlineKeyboard().text(
-        translator.t(prefs.ui_lang, "stt.report"),
-        `stt_report:${transcriptMessage.message_id}`,
-      ),
-    });
-    await sendPracticeReply(context, rest, translator, prefs, response);
+    try {
+      const response = await rest.processMessage(
+        userId,
+        transcript.text,
+        settings.effectiveCorrectionMode(prefs),
+        { inputSource: "voice", sttMs: transcript.latencyMs },
+      );
+      await applyCorrection(
+        context,
+        translator,
+        prefs,
+        transcriptMessage.message_id,
+        transcript.text,
+        response.correction,
+        "voice",
+        !response.integration_errors.some((error) => error.step === "correction"),
+      );
+      await context.api.editMessageReplyMarkup(context.chat.id, transcriptMessage.message_id, {
+        reply_markup: new InlineKeyboard().text(
+          translator.t(prefs.ui_lang, "stt.report"),
+          `stt_report:${transcriptMessage.message_id}`,
+        ),
+      });
+      await sendPracticeReply(context, rest, translator, prefs, response);
+    } catch (error) {
+      if (error instanceof RestClientError && error.status === 403) {
+        await replyWithPaywall(
+          context,
+          translator,
+          prefs,
+          error.body,
+          transcriptMessage.message_id,
+        );
+        return;
+      }
+      throw error;
+    }
   });
 
   bot.callbackQuery(/^stt_report:(\d+)$/, async (context) => {
