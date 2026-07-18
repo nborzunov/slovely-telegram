@@ -98,14 +98,18 @@ export function formatUserMessage(
   const fluencyDetails = fluencyTip
     ? [
         `<b>${escapeHtml(options.fluencyTipLabel ?? "Fluency tip")}</b>`,
-        `🔹 <s>${escapeHtml(fluencyTip.span)}</s> → <b>${escapeHtml(fluencyTip.suggestion)}</b>\n<blockquote><i>${escapeHtml(fluencyTip.explanation)}</i></blockquote>`,
-        ...(fluencyTip.pattern ? [`<blockquote><i>${escapeHtml(fluencyTip.pattern)}</i></blockquote>`] : []),
+        `🔹 ${escapeHtml(fluencyTip.span)} → <b>${escapeHtml(fluencyTip.suggestion)}</b>\n<blockquote><i>${escapeHtml(fluencyTip.explanation)}</i></blockquote>`,
+        ...(fluencyTip.pattern
+          ? [`<blockquote><i>${escapeHtml(fluencyTip.pattern)}</i></blockquote>`]
+          : []),
       ]
     : [];
   const body = hasMistakes
     ? highlightMistakes(correction?.original ?? text, mistakes)
     : escapeHtml(correction?.original ?? text);
-  const repeatNudge = options.repeatNudgeLabel ? [`<i>${escapeHtml(options.repeatNudgeLabel)}</i>`] : [];
+  const repeatNudge = options.repeatNudgeLabel
+    ? [`<i>${escapeHtml(options.repeatNudgeLabel)}</i>`]
+    : [];
   return {
     text: [
       `✍️ <b>${escapeHtml(heading)}</b>`,

@@ -52,6 +52,8 @@ describe("formatters", () => {
     expect(result.html).toBe(true);
     expect(result.text).toContain("<b>Mistakes</b>");
     expect(result.text).toContain("<b>Fluency tip</b>");
+    expect(result.text).toContain("🔹 Jaz dobro → <b>Jaz sem dobro</b>");
+    expect(result.text).not.toContain("<s>Jaz dobro</s>");
     expect(result.text).toContain("Try again or continue.");
   });
 

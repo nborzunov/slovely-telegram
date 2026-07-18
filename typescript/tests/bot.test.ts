@@ -147,13 +147,13 @@ describe("Telegram bot", () => {
     const translator = {
       t: (_language: string, key: string) =>
         (
-          {
+          ({
             "settings.menu_title": "Settings",
             "settings.interface_language": "Interface language",
             "settings.level": "Level",
             "settings.pronouns": "Pronouns",
             "settings.advanced": "Advanced",
-          } as Record<string, string>
+          }) as Record<string, string>
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
@@ -204,7 +204,7 @@ describe("Telegram bot", () => {
     const translator = {
       t: (_language: string, key: string) =>
         (
-          {
+          ({
             "reset.done": "Choose a topic",
             "topics.everyday": "Everyday chat",
             "topics.food": "Food & cafes",
@@ -213,7 +213,7 @@ describe("Telegram bot", () => {
             "topics.work": "Work & studies",
             "topics.health": "Health & official errands",
             "topics.custom": "Write your own",
-          } as Record<string, string>
+          }) as Record<string, string>
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
@@ -271,16 +271,20 @@ describe("Telegram bot", () => {
       generateOpener,
     } as unknown as RestClient;
     const settingsService = {
-      beginCustomTopic: vi.fn().mockResolvedValue({ ...settings, pending_action: "awaiting_custom_topic" }),
+      beginCustomTopic: vi
+        .fn()
+        .mockResolvedValue({ ...settings, pending_action: "awaiting_custom_topic" }),
       get: vi.fn().mockResolvedValue({ ...settings, pending_action: "awaiting_custom_topic" }),
       setCustomTopic: vi
         .fn()
-        .mockRejectedValue(new RestClientError("REST request failed with 400", 400, { reason: "unsafe" })),
+        .mockRejectedValue(
+          new RestClientError("REST request failed with 400", 400, { reason: "unsafe" }),
+        ),
     } as unknown as SettingsService;
     const translator = {
       t: (_language: string, key: string) =>
         (
-          {
+          ({
             "topics.custom_prompt": "Send a topic",
             "topics.custom_rejected": "Pick another topic",
             "topics.everyday": "Everyday chat",
@@ -290,7 +294,7 @@ describe("Telegram bot", () => {
             "topics.work": "Work & studies",
             "topics.health": "Health & official errands",
             "topics.custom": "Write your own",
-          } as Record<string, string>
+          }) as Record<string, string>
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
@@ -373,12 +377,12 @@ describe("Telegram bot", () => {
     const translator = {
       t: (_language: string, key: string) =>
         (
-          {
+          ({
             "settings.advanced_title": "Advanced settings",
             "reply_mode.choose": "Choose reply mode",
             "voice_speed.choose": "Choose voice speed",
             "settings.explanations": "Mistake explanations",
-          } as Record<string, string>
+          }) as Record<string, string>
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });

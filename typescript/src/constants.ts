@@ -4,19 +4,15 @@ export const CORRECTION_MODES = ["comprehensive", "critical"] as const;
 export const REPLY_MODES = ["voice", "text"] as const;
 export const VOICE_SPEEDS = ["slow", "normal", "fast"] as const;
 export const PRONOUNS = ["he", "she", "they"] as const;
-export const PRACTICE_TOPICS = ["everyday", "food", "shopping", "housing", "work", "health"] as const;
-export const TOPICS = [
+export const PRACTICE_TOPICS = [
   "everyday",
+  "food",
   "shopping",
   "housing",
   "work",
-  "official",
   "health",
-  "food",
-  "social",
-  "studies",
-  "hobbies",
 ] as const;
+export const TOPICS = PRACTICE_TOPICS;
 export const UI_LANGUAGES = ["en", "ru"] as const;
 
 export type Level = (typeof LEVELS)[number];

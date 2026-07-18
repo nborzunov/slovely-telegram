@@ -22,7 +22,8 @@ export class SettingsService {
     return this.rest.getSettings(userId);
   }
 
-  effectiveCorrectionMode(_settings: UserSettings): CorrectionMode {
+  effectiveCorrectionMode(settings: UserSettings): CorrectionMode {
+    void settings;
     // Learner-facing correction strictness is removed; Chatty owns feedback density.
     return "comprehensive";
   }

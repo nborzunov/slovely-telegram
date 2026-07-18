@@ -232,62 +232,68 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     await context.editMessageText(translator.t(prefs.ui_lang, "topics.custom_prompt"));
   });
 
-  bot.callbackQuery(/^settings:(language|level|pronouns|advanced|reply_mode|voice_speed|explanations)$/, async (context) => {
-    const userId = await authorize(context, rest);
-    if (userId === null) return;
-    await context.answerCallbackQuery();
-    const prefs = await settings.get(userId);
-    switch (context.match[1]) {
-      case "language":
-        await context.editMessageText(translator.t(prefs.ui_lang, "settings.interface_language"), {
-          reply_markup: languageKeyboard(translator, prefs.ui_lang),
-        });
-        return;
-      case "level":
-        await context.editMessageText(translator.t(prefs.ui_lang, "levels.choose"), {
-          reply_markup: learnerLevelKeyboard(translator, prefs.ui_lang),
-        });
-        return;
-      case "pronouns":
-        await context.editMessageText(translator.t(prefs.ui_lang, "pronouns.choose"), {
-          reply_markup: pronounsKeyboard(translator, prefs.ui_lang),
-        });
-        return;
-      case "advanced":
-        await recordAnalyticsEvent(rest, "bot.settings.advanced.opened", userId);
-        await context.editMessageText(translator.t(prefs.ui_lang, "settings.advanced_title"), {
-          reply_markup: advancedSettingsKeyboard(translator, prefs.ui_lang),
-        });
-        return;
-      case "reply_mode":
-        await recordAnalyticsEvent(rest, "bot.settings.reply_mode.opened", userId);
-        await context.editMessageText(translator.t(prefs.ui_lang, "reply_mode.choose"), {
-          reply_markup: replyModeKeyboard(translator, prefs.ui_lang),
-        });
-        return;
-      case "voice_speed":
-        await recordAnalyticsEvent(rest, "bot.settings.voice_speed.opened", userId);
-        await context.editMessageText(translator.t(prefs.ui_lang, "voice_speed.choose"), {
-          reply_markup: voiceSpeedKeyboard(translator, prefs.ui_lang),
-        });
-        return;
-      case "explanations": {
-        const nextValue = !prefs.explanations_in_your_language;
-        const updated = await settings.setExplanationsInYourLanguage(userId, nextValue);
-        await recordAnalyticsEvent(rest, "bot.settings.explanations.changed", userId);
-        await context.editMessageText(
-          translator.t(
-            updated.ui_lang,
-            updated.explanations_in_your_language
-              ? "settings.explanations_set_on"
-              : "settings.explanations_set_off",
-          ),
-          { reply_markup: advancedSettingsKeyboard(translator, updated.ui_lang) },
-        );
-        return;
+  bot.callbackQuery(
+    /^settings:(language|level|pronouns|advanced|reply_mode|voice_speed|explanations)$/,
+    async (context) => {
+      const userId = await authorize(context, rest);
+      if (userId === null) return;
+      await context.answerCallbackQuery();
+      const prefs = await settings.get(userId);
+      switch (context.match[1]) {
+        case "language":
+          await context.editMessageText(
+            translator.t(prefs.ui_lang, "settings.interface_language"),
+            {
+              reply_markup: languageKeyboard(translator, prefs.ui_lang),
+            },
+          );
+          return;
+        case "level":
+          await context.editMessageText(translator.t(prefs.ui_lang, "levels.choose"), {
+            reply_markup: learnerLevelKeyboard(translator, prefs.ui_lang),
+          });
+          return;
+        case "pronouns":
+          await context.editMessageText(translator.t(prefs.ui_lang, "pronouns.choose"), {
+            reply_markup: pronounsKeyboard(translator, prefs.ui_lang),
+          });
+          return;
+        case "advanced":
+          await recordAnalyticsEvent(rest, "bot.settings.advanced.opened", userId);
+          await context.editMessageText(translator.t(prefs.ui_lang, "settings.advanced_title"), {
+            reply_markup: advancedSettingsKeyboard(translator, prefs.ui_lang),
+          });
+          return;
+        case "reply_mode":
+          await recordAnalyticsEvent(rest, "bot.settings.reply_mode.opened", userId);
+          await context.editMessageText(translator.t(prefs.ui_lang, "reply_mode.choose"), {
+            reply_markup: replyModeKeyboard(translator, prefs.ui_lang),
+          });
+          return;
+        case "voice_speed":
+          await recordAnalyticsEvent(rest, "bot.settings.voice_speed.opened", userId);
+          await context.editMessageText(translator.t(prefs.ui_lang, "voice_speed.choose"), {
+            reply_markup: voiceSpeedKeyboard(translator, prefs.ui_lang),
+          });
+          return;
+        case "explanations": {
+          const nextValue = !prefs.explanations_in_your_language;
+          const updated = await settings.setExplanationsInYourLanguage(userId, nextValue);
+          await recordAnalyticsEvent(rest, "bot.settings.explanations.changed", userId);
+          await context.editMessageText(
+            translator.t(
+              updated.ui_lang,
+              updated.explanations_in_your_language
+                ? "settings.explanations_set_on"
+                : "settings.explanations_set_off",
+            ),
+            { reply_markup: advancedSettingsKeyboard(translator, updated.ui_lang) },
+          );
+          return;
+        }
       }
-    }
-  });
+    },
+  );
 
   bot.callbackQuery(/^level:(.+)$/, async (context) => {
     const userId = await authorize(context, rest);
@@ -410,10 +416,9 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         await sendPracticeReply(context, rest, translator, prefs, opener);
       } catch (error) {
         if (error instanceof RestClientError && error.status === 400) {
-          await context.reply(
-            translator.t(initial.ui_lang, customTopicRejectionKey(error.body)),
-            { reply_markup: practiceTopicKeyboard(translator, initial.ui_lang) },
-          );
+          await context.reply(translator.t(initial.ui_lang, customTopicRejectionKey(error.body)), {
+            reply_markup: practiceTopicKeyboard(translator, initial.ui_lang),
+          });
           return;
         }
         throw error;
