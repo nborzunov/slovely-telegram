@@ -136,6 +136,292 @@ describe("Telegram bot", () => {
     expect(putVoiceReplyTranscription).toHaveBeenCalledWith(99, 20, "Kako si?");
   });
 
+  it("opens the main settings menu with /settings", async () => {
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi.fn().mockResolvedValue(settings),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        (
+          {
+            "settings.menu_title": "Settings",
+            "settings.interface_language": "Interface language",
+            "settings.level": "Level",
+            "settings.pronouns": "Pronouns",
+            "settings.advanced": "Advanced",
+          } as Record<string, string>
+        )[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 11, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 4,
+      message: {
+        message_id: 4,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "/settings",
+        entities: [{ offset: 0, length: 9, type: "bot_command" }],
+      },
+    });
+
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "Settings",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "Interface language", callback_data: "settings:language" }],
+          [{ text: "Level", callback_data: "settings:level" }],
+          [{ text: "Pronouns", callback_data: "settings:pronouns" }],
+          [{ text: "Advanced", callback_data: "settings:advanced" }],
+        ],
+      },
+    });
+  });
+
+  it("resets without auto-generating an opener and shows the topic picker", async () => {
+    const generateOpener = vi.fn();
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      resetConversation: vi.fn().mockResolvedValue(settings),
+      generateOpener,
+    } as unknown as RestClient;
+    const settingsService = {} as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        (
+          {
+            "reset.done": "Choose a topic",
+            "topics.everyday": "Everyday chat",
+            "topics.food": "Food & cafes",
+            "topics.shopping": "Shopping & errands",
+            "topics.housing": "Home & housing",
+            "topics.work": "Work & studies",
+            "topics.health": "Health & official errands",
+            "topics.custom": "Write your own",
+          } as Record<string, string>
+        )[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 12, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 5,
+      message: {
+        message_id: 5,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "/reset",
+        entities: [{ offset: 0, length: 6, type: "bot_command" }],
+      },
+    });
+
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "Choose a topic",
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: "Everyday chat", callback_data: "topic:everyday" },
+            { text: "Food & cafes", callback_data: "topic:food" },
+          ],
+          [
+            { text: "Shopping & errands", callback_data: "topic:shopping" },
+            { text: "Home & housing", callback_data: "topic:housing" },
+          ],
+          [
+            { text: "Work & studies", callback_data: "topic:work" },
+            { text: "Health & official errands", callback_data: "topic:health" },
+          ],
+          [{ text: "Write your own", callback_data: "topic_custom" }],
+        ],
+      },
+    });
+    expect(generateOpener).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the topic picker when a custom topic is rejected", async () => {
+    const { RestClientError } = await import("../src/rest-client.js");
+    const generateOpener = vi.fn();
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      generateOpener,
+    } as unknown as RestClient;
+    const settingsService = {
+      beginCustomTopic: vi.fn().mockResolvedValue({ ...settings, pending_action: "awaiting_custom_topic" }),
+      get: vi.fn().mockResolvedValue({ ...settings, pending_action: "awaiting_custom_topic" }),
+      setCustomTopic: vi
+        .fn()
+        .mockRejectedValue(new RestClientError("REST request failed with 400", 400, { reason: "unsafe" })),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        (
+          {
+            "topics.custom_prompt": "Send a topic",
+            "topics.custom_rejected": "Pick another topic",
+            "topics.everyday": "Everyday chat",
+            "topics.food": "Food & cafes",
+            "topics.shopping": "Shopping & errands",
+            "topics.housing": "Home & housing",
+            "topics.work": "Work & studies",
+            "topics.health": "Health & official errands",
+            "topics.custom": "Write your own",
+          } as Record<string, string>
+        )[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 13, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 6,
+      callback_query: {
+        id: "topic-custom",
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        chat_instance: "1",
+        data: "topic_custom",
+        message: {
+          message_id: 13,
+          date: 1,
+          chat: { id: 99, type: "private" },
+          text: "Choose a topic",
+        },
+      },
+    });
+    await bot.handleUpdate({
+      update_id: 7,
+      message: {
+        message_id: 7,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "unsafe topic",
+      },
+    });
+
+    expect(
+      calls.find(
+        ({ method, payload }) => method === "sendMessage" && payload.text === "Pick another topic",
+      ),
+    ).toMatchObject({
+      method: "sendMessage",
+      payload: {
+        text: "Pick another topic",
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: "Everyday chat", callback_data: "topic:everyday" },
+              { text: "Food & cafes", callback_data: "topic:food" },
+            ],
+            [
+              { text: "Shopping & errands", callback_data: "topic:shopping" },
+              { text: "Home & housing", callback_data: "topic:housing" },
+            ],
+            [
+              { text: "Work & studies", callback_data: "topic:work" },
+              { text: "Health & official errands", callback_data: "topic:health" },
+            ],
+            [{ text: "Write your own", callback_data: "topic_custom" }],
+          ],
+        },
+      },
+    });
+    expect(generateOpener).not.toHaveBeenCalled();
+  });
+
+  it("opens advanced settings and records analytics", async () => {
+    const createAnalyticsEvent = vi.fn().mockResolvedValue(1);
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      createAnalyticsEvent,
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi.fn().mockResolvedValue(settings),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        (
+          {
+            "settings.advanced_title": "Advanced settings",
+            "reply_mode.choose": "Choose reply mode",
+            "voice_speed.choose": "Choose voice speed",
+            "settings.explanations": "Mistake explanations",
+          } as Record<string, string>
+        )[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 14, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 8,
+      callback_query: {
+        id: "settings-advanced",
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        chat_instance: "1",
+        data: "settings:advanced",
+        message: {
+          message_id: 14,
+          date: 1,
+          chat: { id: 99, type: "private" },
+          text: "Settings",
+        },
+      },
+    });
+
+    expect(createAnalyticsEvent).toHaveBeenCalledWith("bot.settings.advanced.opened", 99);
+    expect(calls.find(({ method }) => method === "editMessageText")?.payload).toMatchObject({
+      message_id: 14,
+      text: "Advanced settings",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "Choose reply mode", callback_data: "settings:reply_mode" }],
+          [{ text: "Choose voice speed", callback_data: "settings:voice_speed" }],
+          [{ text: "Mistake explanations", callback_data: "settings:explanations" }],
+        ],
+      },
+    });
+  });
+
   it("shows paywall with subscribe button when quota is exceeded", async () => {
     const { RestClientError } = await import("../src/rest-client.js");
     const rest = {

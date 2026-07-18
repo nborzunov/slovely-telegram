@@ -1,15 +1,16 @@
 import { Bot, GrammyError, HttpError, InlineKeyboard, InputFile, type Context } from "grammy";
 
 import { notifyAdmins } from "./admin-notify.js";
-import { MAX_VOICE_DURATION_SECONDS } from "./constants.js";
+import { MAX_VOICE_DURATION_SECONDS, PENDING_AWAITING_CUSTOM_TOPIC } from "./constants.js";
 import { formatUserMessage } from "./formatters.js";
 import {
-  correctionsKeyboard,
+  advancedSettingsKeyboard,
   languageKeyboard,
-  levelKeyboard,
+  learnerLevelKeyboard,
   pronounsKeyboard,
+  practiceTopicKeyboard,
   replyModeKeyboard,
-  topicKeyboard,
+  settingsKeyboard,
   voiceSpeedKeyboard,
 } from "./keyboards.js";
 import type { UserSettings } from "./models.js";
@@ -70,6 +71,8 @@ async function applyCorrection(
       source,
       transcriptionLabel: translator.t(prefs.ui_lang, "correction.transcription"),
       correctionLabel: translator.t(prefs.ui_lang, "correction.heading"),
+      fluencyTipLabel: translator.t(prefs.ui_lang, "correction.fluency_tip"),
+      repeatNudgeLabel: translator.t(prefs.ui_lang, "correction.repeat_nudge"),
       wellDoneLabel: translator.t(prefs.ui_lang, "correction.well_done"),
       correctionUnavailableLabel: translator.t(prefs.ui_lang, "correction.unavailable"),
       correctionAvailable,
@@ -143,6 +146,30 @@ async function current(
   return [userId, await dependencies.settings.get(userId)];
 }
 
+async function recordAnalyticsEvent(
+  rest: RestClient,
+  eventName: string,
+  userId: number,
+): Promise<void> {
+  try {
+    await rest.createAnalyticsEvent(eventName, userId);
+  } catch (error) {
+    if (!(error instanceof RestClientError)) throw error;
+  }
+}
+
+function customTopicRejectionKey(body: unknown): "topics.custom_empty" | "topics.custom_rejected" {
+  if (
+    typeof body === "object" &&
+    body !== null &&
+    ((body as { reason?: string }).reason === "empty" ||
+      (body as { detail?: string }).detail === "custom_topic_empty")
+  ) {
+    return "topics.custom_empty";
+  }
+  return "topics.custom_rejected";
+}
+
 export function createBot(token: string, dependencies: Dependencies): Bot {
   const bot = new Bot(token);
   const { rest, settings, translator } = dependencies;
@@ -179,33 +206,22 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     await context.reply(text);
   });
 
-  const menus = {
-    level: { title: "levels.choose", keyboard: levelKeyboard },
-    topics: { title: "topics.choose", keyboard: topicKeyboard },
-    corrections: { title: "corrections.choose", keyboard: correctionsKeyboard },
-    pronouns: { title: "pronouns.choose", keyboard: pronounsKeyboard },
-    reply_mode: { title: "reply_mode.choose", keyboard: replyModeKeyboard },
-    voice_speed: { title: "voice_speed.choose", keyboard: voiceSpeedKeyboard },
-    language: { title: "language.title", keyboard: languageKeyboard },
-  } as const;
-  for (const [command, menu] of Object.entries(menus)) {
-    bot.command(command, async (context) => {
-      const result = await current(context, dependencies);
-      if (!result) return;
-      const [, prefs] = result;
-      await context.reply(translator.t(prefs.ui_lang, menu.title), {
-        reply_markup: menu.keyboard(translator, prefs.ui_lang),
-      });
+  bot.command("settings", async (context) => {
+    const result = await current(context, dependencies);
+    if (!result) return;
+    const [, prefs] = result;
+    await context.reply(translator.t(prefs.ui_lang, "settings.menu_title"), {
+      reply_markup: settingsKeyboard(translator, prefs.ui_lang),
     });
-  }
+  });
 
   bot.command("reset", async (context) => {
     const userId = await authorize(context, rest);
     if (userId === null) return;
     const prefs = await rest.resetConversation(userId);
-    await context.reply(translator.t(prefs.ui_lang, "reset.done"));
-    const opener = await rest.generateOpener(userId);
-    await sendPracticeReply(context, rest, translator, prefs, opener);
+    await context.reply(translator.t(prefs.ui_lang, "reset.done"), {
+      reply_markup: practiceTopicKeyboard(translator, prefs.ui_lang),
+    });
   });
 
   bot.callbackQuery("topic_custom", async (context) => {
@@ -216,16 +232,61 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     await context.editMessageText(translator.t(prefs.ui_lang, "topics.custom_prompt"));
   });
 
-  bot.callbackQuery("explanations:toggle", async (context) => {
+  bot.callbackQuery(/^settings:(language|level|pronouns|advanced|reply_mode|voice_speed|explanations)$/, async (context) => {
     const userId = await authorize(context, rest);
     if (userId === null) return;
-    const currentPrefs = await settings.get(userId);
-    const prefs = await settings.setExplanationsInYourLanguage(
-      userId,
-      !currentPrefs.explanations_in_your_language,
-    );
     await context.answerCallbackQuery();
-    await context.editMessageText(translator.t(prefs.ui_lang, "language.title"));
+    const prefs = await settings.get(userId);
+    switch (context.match[1]) {
+      case "language":
+        await context.editMessageText(translator.t(prefs.ui_lang, "settings.interface_language"), {
+          reply_markup: languageKeyboard(translator, prefs.ui_lang),
+        });
+        return;
+      case "level":
+        await context.editMessageText(translator.t(prefs.ui_lang, "levels.choose"), {
+          reply_markup: learnerLevelKeyboard(translator, prefs.ui_lang),
+        });
+        return;
+      case "pronouns":
+        await context.editMessageText(translator.t(prefs.ui_lang, "pronouns.choose"), {
+          reply_markup: pronounsKeyboard(translator, prefs.ui_lang),
+        });
+        return;
+      case "advanced":
+        await recordAnalyticsEvent(rest, "bot.settings.advanced.opened", userId);
+        await context.editMessageText(translator.t(prefs.ui_lang, "settings.advanced_title"), {
+          reply_markup: advancedSettingsKeyboard(translator, prefs.ui_lang),
+        });
+        return;
+      case "reply_mode":
+        await recordAnalyticsEvent(rest, "bot.settings.reply_mode.opened", userId);
+        await context.editMessageText(translator.t(prefs.ui_lang, "reply_mode.choose"), {
+          reply_markup: replyModeKeyboard(translator, prefs.ui_lang),
+        });
+        return;
+      case "voice_speed":
+        await recordAnalyticsEvent(rest, "bot.settings.voice_speed.opened", userId);
+        await context.editMessageText(translator.t(prefs.ui_lang, "voice_speed.choose"), {
+          reply_markup: voiceSpeedKeyboard(translator, prefs.ui_lang),
+        });
+        return;
+      case "explanations": {
+        const nextValue = !prefs.explanations_in_your_language;
+        const updated = await settings.setExplanationsInYourLanguage(userId, nextValue);
+        await recordAnalyticsEvent(rest, "bot.settings.explanations.changed", userId);
+        await context.editMessageText(
+          translator.t(
+            updated.ui_lang,
+            updated.explanations_in_your_language
+              ? "settings.explanations_set_on"
+              : "settings.explanations_set_off",
+          ),
+          { reply_markup: advancedSettingsKeyboard(translator, updated.ui_lang) },
+        );
+        return;
+      }
+    }
   });
 
   bot.callbackQuery(/^level:(.+)$/, async (context) => {
@@ -243,64 +304,72 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       translator.t(prefs.ui_lang, "settings.level_set", {
         level: translator.t(prefs.ui_lang, `levels.${prefs.level}`),
       }),
+      { reply_markup: settingsKeyboard(translator, prefs.ui_lang) },
     );
   });
+
   bot.callbackQuery(/^topic:(.+)$/, async (context) => {
     const userId = await authorize(context, rest);
     if (userId === null) return;
     const prefs = await settings.setTopic(userId, context.match[1] ?? "");
     await context.answerCallbackQuery();
+    await recordAnalyticsEvent(rest, "bot.topic.selected", userId);
     await context.editMessageText(
       translator.t(prefs.ui_lang, "settings.topic_set", {
         topic: translator.t(prefs.ui_lang, `topics.${prefs.topic}`),
       }),
     );
+    const opener = await rest.generateOpener(userId);
+    await sendPracticeReply(context, rest, translator, prefs, opener);
   });
-  bot.callbackQuery(/^corrections:(.+)$/, async (context) => {
-    const userId = await authorize(context, rest);
-    if (userId === null) return;
-    const prefs = await settings.setCorrections(userId, context.match[1] ?? "");
-    await context.answerCallbackQuery();
-    await context.editMessageText(
-      translator.t(prefs.ui_lang, "settings.corrections_set", {
-        mode: translator.t(prefs.ui_lang, `corrections.${prefs.corrections ?? "critical"}`),
-      }),
-    );
-  });
+
   bot.callbackQuery(/^reply_mode:(.+)$/, async (context) => {
     const userId = await authorize(context, rest);
     if (userId === null) return;
     const prefs = await settings.setReplyMode(userId, context.match[1] ?? "");
     await context.answerCallbackQuery();
+    await recordAnalyticsEvent(rest, "bot.settings.reply_mode.changed", userId);
     await context.editMessageText(
       translator.t(prefs.ui_lang, "settings.reply_mode_set", {
         mode: translator.t(prefs.ui_lang, `reply_mode.${prefs.reply_mode}`),
       }),
+      { reply_markup: advancedSettingsKeyboard(translator, prefs.ui_lang) },
     );
   });
+
   bot.callbackQuery(/^voice_speed:(.+)$/, async (context) => {
     const userId = await authorize(context, rest);
     if (userId === null) return;
     const prefs = await settings.setVoiceSpeed(userId, context.match[1] ?? "");
     await context.answerCallbackQuery();
+    await recordAnalyticsEvent(rest, "bot.settings.voice_speed.changed", userId);
     await context.editMessageText(
       translator.t(prefs.ui_lang, "settings.voice_speed_set", {
         speed: translator.t(prefs.ui_lang, `voice_speed.${prefs.voice_speed}`),
       }),
+      { reply_markup: advancedSettingsKeyboard(translator, prefs.ui_lang) },
     );
   });
+
   bot.callbackQuery(/^pronouns:(.+)$/, async (context) => {
     const userId = await authorize(context, rest);
     if (userId === null) return;
     const before = await settings.get(userId);
     const prefs = await settings.setPronouns(userId, context.match[1] ?? "");
     await context.answerCallbackQuery();
+    if (before.pronouns === null) {
+      await rest.patchSettings(userId, { awaiting_topic_change_opener: true });
+      await context.editMessageText(
+        `${translator.t(prefs.ui_lang, "onboarding.ready")}\n\n${translator.t(prefs.ui_lang, "topics.choose")}`,
+        { reply_markup: practiceTopicKeyboard(translator, prefs.ui_lang) },
+      );
+      return;
+    }
     await context.editMessageText(
-      before.pronouns === null
-        ? translator.t(prefs.ui_lang, "onboarding.ready")
-        : translator.t(prefs.ui_lang, "settings.pronouns_set", {
-            pronouns: translator.t(prefs.ui_lang, `pronouns.${prefs.pronouns ?? "they"}`),
-          }),
+      translator.t(prefs.ui_lang, "settings.pronouns_set", {
+        pronouns: translator.t(prefs.ui_lang, `pronouns.${prefs.pronouns ?? "they"}`),
+      }),
+      { reply_markup: settingsKeyboard(translator, prefs.ui_lang) },
     );
   });
   bot.callbackQuery(/^ui_lang:(.+)$/, async (context) => {
@@ -308,18 +377,28 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     if (userId === null) return;
     const language = context.match[1] ?? "en";
     if (!translator.hasLocale(language)) throw new Error(`Unsupported language: ${language}`);
-    const prefs = await rest.patchSettings(userId, { ui_lang: language });
+    const before = await settings.get(userId);
+    const prefs = await settings.setInterfaceLanguage(userId, language);
     await context.answerCallbackQuery();
-    await context.editMessageText(translator.t(prefs.ui_lang, "onboarding.choose_level"), {
-      reply_markup: levelKeyboard(translator, prefs.ui_lang),
-    });
+    if (before.pronouns === null) {
+      await context.editMessageText(translator.t(prefs.ui_lang, "onboarding.choose_level"), {
+        reply_markup: learnerLevelKeyboard(translator, prefs.ui_lang),
+      });
+      return;
+    }
+    await context.editMessageText(
+      translator.t(prefs.ui_lang, "settings.ui_language_set", {
+        lang: translator.t(prefs.ui_lang, `language.${prefs.ui_lang}`),
+      }),
+      { reply_markup: settingsKeyboard(translator, prefs.ui_lang) },
+    );
   });
 
   bot.on("message:text", async (context) => {
     const generalUserId = await authorize(context, rest);
     if (generalUserId === null) return;
     const initial = await settings.get(generalUserId);
-    if (initial.pending_action === "awaiting_custom_topic") {
+    if (initial.pending_action === PENDING_AWAITING_CUSTOM_TOPIC) {
       try {
         const prefs = await settings.setCustomTopic(generalUserId, context.message.text);
         await context.reply(
@@ -327,8 +406,17 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
             topic: prefs.session_topic_text ?? "",
           }),
         );
-      } catch {
-        await context.reply(translator.t(initial.ui_lang, "error.empty_custom_topic"));
+        const opener = await rest.generateOpener(generalUserId);
+        await sendPracticeReply(context, rest, translator, prefs, opener);
+      } catch (error) {
+        if (error instanceof RestClientError && error.status === 400) {
+          await context.reply(
+            translator.t(initial.ui_lang, customTopicRejectionKey(error.body)),
+            { reply_markup: practiceTopicKeyboard(translator, initial.ui_lang) },
+          );
+          return;
+        }
+        throw error;
       }
       return;
     }

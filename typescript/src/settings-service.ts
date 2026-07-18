@@ -5,7 +5,6 @@ import {
   REPLY_MODES,
   TOPICS,
   VOICE_SPEEDS,
-  defaultCorrectionMode,
   type CorrectionMode,
 } from "./constants.js";
 import type { UserSettings } from "./models.js";
@@ -23,8 +22,9 @@ export class SettingsService {
     return this.rest.getSettings(userId);
   }
 
-  effectiveCorrectionMode(settings: UserSettings): CorrectionMode {
-    return settings.corrections ?? defaultCorrectionMode(settings.level);
+  effectiveCorrectionMode(_settings: UserSettings): CorrectionMode {
+    // Learner-facing correction strictness is removed; Chatty owns feedback density.
+    return "comprehensive";
   }
 
   setLevel(userId: number, value: string): Promise<UserSettings> {
@@ -34,7 +34,11 @@ export class SettingsService {
 
   setTopic(userId: number, value: string): Promise<UserSettings> {
     const topic = member(TOPICS, value, "topic");
-    return this.rest.patchSettings(userId, { topic, session_topic_text: null });
+    return this.rest.patchSettings(userId, {
+      topic,
+      session_topic_text: null,
+      awaiting_topic_change_opener: false,
+    });
   }
 
   setCorrections(userId: number, value: string): Promise<UserSettings> {
@@ -58,19 +62,18 @@ export class SettingsService {
   }
 
   beginCustomTopic(userId: number): Promise<UserSettings> {
-    return this.rest.patchSettings(userId, { pending_action: "awaiting_custom_topic" });
+    return this.rest.patchSettings(userId, { begin_custom_topic: true });
   }
 
   setCustomTopic(userId: number, text: string): Promise<UserSettings> {
-    const value = text.trim();
-    if (!value || value.length > 200) throw new Error("Invalid custom topic");
-    return this.rest.patchSettings(userId, {
-      session_topic_text: value,
-      pending_action: null,
-    });
+    return this.rest.patchSettings(userId, { custom_topic: text.trim() });
   }
 
   setExplanationsInYourLanguage(userId: number, enabled: boolean): Promise<UserSettings> {
     return this.rest.patchSettings(userId, { explanations_in_your_language: enabled });
+  }
+
+  setInterfaceLanguage(userId: number, language: string): Promise<UserSettings> {
+    return this.rest.patchSettings(userId, { ui_lang: language });
   }
 }

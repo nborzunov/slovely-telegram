@@ -1,4 +1,4 @@
-import type { paths } from "./generated/api.js";
+import type { components, paths } from "./generated/api.js";
 import {
   accessInfoSchema,
   featureDecisionSchema,
@@ -11,6 +11,7 @@ import {
 } from "./models.js";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+type SettingsPatch = components["schemas"]["SettingsPatch"];
 
 export class RestClientError extends Error {
   constructor(
@@ -90,7 +91,7 @@ export class RestClient {
     );
   }
 
-  async patchSettings(userId: number, fields: Partial<UserSettings>): Promise<UserSettings> {
+  async patchSettings(userId: number, fields: SettingsPatch): Promise<UserSettings> {
     return userSettingsSchema.parse(
       await this.dynamicRequest("PATCH", `/v1/users/${userId}/settings`, { body: fields }),
     );

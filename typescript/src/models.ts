@@ -22,6 +22,15 @@ export const correctionSchema = z.object({
   original: z.string(),
   corrected: z.string(),
   mistakes: z.array(mistakeSchema).default([]),
+  fluency_tip: z
+    .object({
+      span: z.string(),
+      suggestion: z.string(),
+      explanation: z.string(),
+      pattern: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
 });
 export type CorrectionResult = z.infer<typeof correctionSchema>;
 

@@ -48,6 +48,8 @@ export function formatUserMessage(
     source?: "text" | "voice";
     transcriptionLabel?: string;
     correctionLabel?: string;
+    fluencyTipLabel?: string;
+    repeatNudgeLabel?: string;
     wellDoneLabel?: string;
     correctionUnavailableLabel?: string;
     correctionAvailable?: boolean;
@@ -69,7 +71,11 @@ export function formatUserMessage(
       ].join("\n"),
       html: true,
     };
-  if (!correction || correction.mistakes.length === 0)
+  const mistakes = correction?.mistakes ?? [];
+  const fluencyTip = correction?.fluency_tip ?? null;
+  const hasMistakes = mistakes.length > 0;
+  const hasFluencyTip = fluencyTip !== null;
+  if (!hasMistakes && !hasFluencyTip)
     return {
       text: [
         `📝 <b>${escapeHtml(heading)}</b>`,
@@ -80,18 +86,36 @@ export function formatUserMessage(
       ].join("\n"),
       html: true,
     };
-  const details = correction.mistakes.map(
-    (mistake) =>
-      `🔹 <s>${escapeHtml(mistake.span)}</s> → <b>${escapeHtml(mistake.fix)}</b>\n<blockquote><i>${escapeHtml(mistake.explanation)}</i></blockquote>`,
-  );
+  const details = hasMistakes
+    ? [
+        `<b>${escapeHtml(mistakesLabel)}</b>`,
+        ...mistakes.map(
+          (mistake) =>
+            `🔹 <s>${escapeHtml(mistake.span)}</s> → <b>${escapeHtml(mistake.fix)}</b>\n<blockquote><i>${escapeHtml(mistake.explanation)}</i></blockquote>`,
+        ),
+      ]
+    : [];
+  const fluencyDetails = fluencyTip
+    ? [
+        `<b>${escapeHtml(options.fluencyTipLabel ?? "Fluency tip")}</b>`,
+        `🔹 <s>${escapeHtml(fluencyTip.span)}</s> → <b>${escapeHtml(fluencyTip.suggestion)}</b>\n<blockquote><i>${escapeHtml(fluencyTip.explanation)}</i></blockquote>`,
+        ...(fluencyTip.pattern ? [`<blockquote><i>${escapeHtml(fluencyTip.pattern)}</i></blockquote>`] : []),
+      ]
+    : [];
+  const body = hasMistakes
+    ? highlightMistakes(correction?.original ?? text, mistakes)
+    : escapeHtml(correction?.original ?? text);
+  const repeatNudge = options.repeatNudgeLabel ? [`<i>${escapeHtml(options.repeatNudgeLabel)}</i>`] : [];
   return {
     text: [
       `✍️ <b>${escapeHtml(heading)}</b>`,
       "",
-      `<blockquote>${highlightMistakes(correction.original, correction.mistakes)}</blockquote>`,
+      `<blockquote>${body}</blockquote>`,
       "",
-      `<b>${escapeHtml(mistakesLabel)}</b>`,
       ...details,
+      ...(details.length > 0 && fluencyDetails.length > 0 ? [""] : []),
+      ...fluencyDetails,
+      ...(repeatNudge.length > 0 ? ["", ...repeatNudge] : []),
     ].join("\n"),
     html: true,
   };

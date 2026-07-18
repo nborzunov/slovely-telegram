@@ -28,18 +28,10 @@ const bot = createBot(config.botToken, {
 const stopJobs = scheduleJobs(bot, restClient);
 
 await bot.api.setMyCommands(
-  [
-    "start",
-    "help",
-    "level",
-    "topics",
-    "corrections",
-    "pronouns",
-    "reply_mode",
-    "voice_speed",
-    "language",
-    "reset",
-  ].map((command) => ({ command, description: translator.t("en", `commands.${command}`) })),
+  ["start", "help", "settings", "reset"].map((command) => ({
+    command,
+    description: translator.t("en", `commands.${command}`),
+  })),
 );
 
 // webhookCallback marks the bot as webhook-managed and deliberately disables
