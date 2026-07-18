@@ -19,6 +19,17 @@ describe("scheduled jobs", () => {
     );
   });
 
+  it("renders the Slovenian phrase returned by the REST wire contract", () => {
+    const message = formatPhraseOfTheDay({
+      phrase_text: "Se mi zdi.",
+      translation: "It seems to me / I think so.",
+      examples: [],
+    });
+
+    expect(message).toContain("<i>Se mi zdi.</i>");
+    expect(message).toContain("🇬🇧 It seems to me / I think so.");
+  });
+
   it("broadcasts the restored HTML template with descriptive compatible buttons", async () => {
     const sendMessage = vi.fn().mockResolvedValue({});
     const markPhraseBroadcasted = vi.fn().mockResolvedValue(undefined);

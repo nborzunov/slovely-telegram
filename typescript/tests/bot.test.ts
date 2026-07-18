@@ -158,8 +158,8 @@ describe("Telegram bot", () => {
     const translator = {
       t: (_language: string, key: string) =>
         ({
-          "paywall.message": "Subscribe to continue.",
-          "paywall.subscribe_button": "Subscribe",
+          "correction.mistakes": "Mistakes",
+          "voice.show_text": "Text",
         })[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
