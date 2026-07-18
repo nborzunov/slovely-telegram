@@ -40,7 +40,7 @@ describe("Telegram bot", () => {
         ({ "help.text": "Classic", "help.v2.guided_tip": "Guided" })[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
-    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
     const calls: Array<{ method: string; payload: unknown }> = [];
     bot.api.config.use((_previous, method, payload) => {
       calls.push({ method, payload });
@@ -95,7 +95,7 @@ describe("Telegram bot", () => {
         ({ "correction.mistakes": "Mistakes", "voice.show_text": "Text" })[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
-    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
     const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
     bot.api.config.use((_previous, method, payload) => {
       calls.push({ method, payload });
@@ -157,7 +157,7 @@ describe("Telegram bot", () => {
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
-    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
     const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
     bot.api.config.use((_previous, method, payload) => {
       calls.push({ method, payload });
@@ -217,7 +217,7 @@ describe("Telegram bot", () => {
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
-    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
     const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
     bot.api.config.use((_previous, method, payload) => {
       calls.push({ method, payload });
@@ -298,7 +298,7 @@ describe("Telegram bot", () => {
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
-    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
     const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
     bot.api.config.use((_previous, method, payload) => {
       calls.push({ method, payload });
@@ -386,7 +386,7 @@ describe("Telegram bot", () => {
         )[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
-    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
     const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
     bot.api.config.use((_previous, method, payload) => {
       calls.push({ method, payload });
@@ -453,7 +453,7 @@ describe("Telegram bot", () => {
         })[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
-    bot.botInfo = { id: 123, is_bot: true, first_name: "Chatty", username: "chatty_bot" };
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
     const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
     bot.api.config.use((_previous, method, payload) => {
       calls.push({ method, payload });

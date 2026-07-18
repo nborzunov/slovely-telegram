@@ -2,9 +2,9 @@ import { z } from "zod";
 
 const envSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().min(1),
-  CHATTY_REST_URL: z.string().min(1).default("http://localhost:8080"),
+  SLOVELY_REST_URL: z.string().min(1).default("http://localhost:8080"),
   TELEGRAM_REST_API_TOKEN: z.string().min(1).optional(),
-  CHATTY_REST_API_TOKEN: z.string().min(1).optional(),
+  SLOVELY_REST_API_TOKEN: z.string().min(1).optional(),
   TELEGRAM_MODE: z.enum(["polling", "webhook"]).default("polling"),
   WEBHOOK_URL: z.string().url().optional(),
   WEBHOOK_PATH: z.string().default("/webhook"),
@@ -34,16 +34,18 @@ export type TelegramConfig = {
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): TelegramConfig {
   const parsed = envSchema.parse(environment);
   const isRailway = Boolean(parsed.RAILWAY_ENVIRONMENT || parsed.RAILWAY_PROJECT_ID);
-  const restToken = parsed.TELEGRAM_REST_API_TOKEN ?? parsed.CHATTY_REST_API_TOKEN;
-  if (!restToken) throw new Error("TELEGRAM_REST_API_TOKEN or CHATTY_REST_API_TOKEN is required");
+  const restToken = parsed.TELEGRAM_REST_API_TOKEN ?? parsed.SLOVELY_REST_API_TOKEN;
+  if (!restToken) throw new Error("TELEGRAM_REST_API_TOKEN or SLOVELY_REST_API_TOKEN is required");
   if (parsed.TELEGRAM_MODE === "webhook" && !parsed.WEBHOOK_URL) {
     throw new Error("WEBHOOK_URL is required when TELEGRAM_MODE=webhook");
   }
-  let restUrl = parsed.CHATTY_REST_URL.trim().replace(/\/$/, "");
+  let restUrl = parsed.SLOVELY_REST_URL.trim().replace(/\/$/, "");
   if (!restUrl.includes("://")) restUrl = `http://${restUrl}`;
   const url = new URL(restUrl);
   if (isRailway && ["localhost", "127.0.0.1"].includes(url.hostname)) {
-    throw new Error("CHATTY_REST_URL must point at the chatty-rest Railway service, not localhost");
+    throw new Error(
+      "SLOVELY_REST_URL must point at the slovely-rest Railway service, not localhost",
+    );
   }
   if (url.hostname.endsWith(".railway.internal") && !url.port) url.port = "8080";
   const webhookPath = parsed.WEBHOOK_PATH.trim();

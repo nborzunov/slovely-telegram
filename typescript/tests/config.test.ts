@@ -4,7 +4,7 @@ import { loadConfig } from "../src/config.js";
 
 const base = {
   TELEGRAM_BOT_TOKEN: "telegram-token",
-  CHATTY_REST_API_TOKEN: "rest-token",
+  SLOVELY_REST_API_TOKEN: "rest-token",
 };
 
 describe("loadConfig", () => {
@@ -20,13 +20,13 @@ describe("loadConfig", () => {
   });
 
   it("normalizes Railway internal URLs", () => {
-    const config = loadConfig({ ...base, CHATTY_REST_URL: "chatty-rest.railway.internal" });
-    expect(config.restUrl).toBe("http://chatty-rest.railway.internal:8080");
+    const config = loadConfig({ ...base, SLOVELY_REST_URL: "slovely-rest.railway.internal" });
+    expect(config.restUrl).toBe("http://slovely-rest.railway.internal:8080");
   });
 
   it("rejects localhost on Railway", () => {
     expect(() => loadConfig({ ...base, RAILWAY_ENVIRONMENT: "production" })).toThrow(
-      "CHATTY_REST_URL",
+      "SLOVELY_REST_URL",
     );
   });
 });

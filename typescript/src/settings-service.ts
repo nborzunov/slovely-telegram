@@ -24,7 +24,7 @@ export class SettingsService {
 
   effectiveCorrectionMode(settings: UserSettings): CorrectionMode {
     void settings;
-    // Learner-facing correction strictness is removed; Chatty owns feedback density.
+    // Learner-facing correction strictness is removed; Slovely owns feedback density.
     return "comprehensive";
   }
 

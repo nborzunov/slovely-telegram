@@ -45,7 +45,7 @@ const webhookHandler =
 const healthServer = createServer((request, response) => {
   if (request.url === "/health" || request.url === "/ready") {
     response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ status: "ok", service: "chatty-telegram" }));
+    response.end(JSON.stringify({ status: "ok", service: "slovely-telegram" }));
     return;
   }
   if (
@@ -65,7 +65,7 @@ const stop = async (signal: string): Promise<void> => {
   stopJobs();
   healthServer.close();
   if (config.mode === "polling") await bot.stop();
-  process.stderr.write(`chatty-telegram stopped (${signal})\n`);
+  process.stderr.write(`slovely-telegram stopped (${signal})\n`);
 };
 
 process.once("SIGINT", () => void stop("SIGINT"));
@@ -78,7 +78,7 @@ if (config.mode === "webhook") {
     ...(config.webhookSecret ? { secret_token: config.webhookSecret } : {}),
     drop_pending_updates: true,
   });
-  process.stderr.write(`chatty-telegram webhook listening on ${config.webhookPath}\n`);
+  process.stderr.write(`slovely-telegram webhook listening on ${config.webhookPath}\n`);
 } else {
   await bot.api.deleteWebhook({ drop_pending_updates: true });
   await bot.start({ drop_pending_updates: true });

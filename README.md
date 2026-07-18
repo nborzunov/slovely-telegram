@@ -1,6 +1,6 @@
-# chatty-telegram
+# slovely-telegram
 
-Telegram transport for Chatty Slovenian — calls `chatty-rest` for all business logic.
+Telegram transport for Slovely — calls `slovely-rest` for all business logic.
 
 ```bash
 cp .env.example .env
@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Requires a running [chatty-rest](https://github.com/nborzunov/chatty-rest) instance.
+Requires a running [slovely-rest](https://github.com/nborzunov/slovely-rest) instance.
 
 The production service uses strict TypeScript, Node.js 22, and grammY. It supports polling and webhook modes. `/health` and `/ready` are served on `WEBHOOK_PORT` (8081 by default).
 

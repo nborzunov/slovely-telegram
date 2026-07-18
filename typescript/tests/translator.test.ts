@@ -13,7 +13,7 @@ afterEach(() =>
 
 describe("Translator", () => {
   it("loads locales, interpolates, and falls back to English", () => {
-    const directory = mkdtempSync(join(tmpdir(), "chatty-locales-"));
+    const directory = mkdtempSync(join(tmpdir(), "slovely-locales-"));
     directories.push(directory);
     writeFileSync(join(directory, "en.json"), JSON.stringify({ hello: "Hello {name}" }));
     writeFileSync(join(directory, "ru.json"), JSON.stringify({}));

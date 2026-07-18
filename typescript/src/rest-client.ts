@@ -238,7 +238,7 @@ export class RestClient {
     const data = (await this.dynamicRequest("POST", "/v1/analytics/events", {
       body: {
         event_name: eventName,
-        source_service: "chatty-telegram",
+        source_service: "slovely-telegram",
         user_id: userId ?? null,
         metadata: {},
       },
