@@ -47,10 +47,15 @@ describe("Telegram command menu", () => {
       translator,
     );
 
-    expect(deleteMyCommands).toHaveBeenCalledTimes(4);
-    expect(setMyCommands).toHaveBeenCalledTimes(4);
+    // 2 scopes × (1 default delete + 3 language deletes) = 8 deletes
+    expect(deleteMyCommands).toHaveBeenCalledTimes(8);
+    // 2 scopes × (1 default set + 3 language sets) = 8 sets
+    expect(setMyCommands).toHaveBeenCalledTimes(8);
     expect(setMyCommands.mock.calls[0]?.[0]).toEqual(
       expect.arrayContaining([expect.objectContaining({ command: "how" })]),
+    );
+    expect(setMyCommands.mock.calls.some((call) => call[1]?.scope?.type === "all_private_chats")).toBe(
+      true,
     );
   });
 });
