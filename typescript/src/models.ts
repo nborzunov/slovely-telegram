@@ -15,6 +15,7 @@ export const mistakeSchema = z.object({
   type: z.string(),
   explanation: z.string(),
   severity: z.enum(["critical", "minor"]),
+  pattern: z.string().nullable().optional(),
 });
 export type Mistake = z.infer<typeof mistakeSchema>;
 
@@ -31,6 +32,7 @@ export const correctionSchema = z.object({
     })
     .nullable()
     .optional(),
+  show_repeat_tip: z.boolean().default(false),
 });
 export type CorrectionResult = z.infer<typeof correctionSchema>;
 
@@ -54,6 +56,7 @@ export type UserSettings = z.infer<typeof userSettingsSchema>;
 
 export const messageResponseSchema = z.object({
   correction: correctionSchema.nullable().default(null),
+  correction_display: z.enum(["card", "none", "transcription", "unavailable"]).default("card"),
   reply: z.string().default(""),
   reply_audio_base64: z.string().nullable().optional(),
   tts_failed: z.boolean().default(false),
@@ -63,6 +66,15 @@ export const messageResponseSchema = z.object({
     .default([]),
 });
 export type MessageResponse = z.infer<typeof messageResponseSchema>;
+
+export const howToSayResponseSchema = z.object({
+  query: z.string(),
+  phrase_text: z.string(),
+  translation: z.string(),
+  examples: z.array(z.string()),
+  card_html: z.string(),
+});
+export type HowToSayResponse = z.infer<typeof howToSayResponseSchema>;
 
 export const accessInfoSchema = z.object({
   allowed: z.boolean(),

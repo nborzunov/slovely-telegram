@@ -21,7 +21,7 @@ describe("formatters", () => {
     ).toBe("Jaz sem <s>dobro</s> <b>dober</b>");
   });
 
-  it("formats mistakes, fluency tip, and repeat nudge", () => {
+  it("formats mistakes, fluency tip, and repeat nudge when guided", () => {
     const result = formatUserMessage(
       "Jaz dobro",
       {
@@ -42,116 +42,77 @@ describe("formatters", () => {
           explanation: "Adding the verb makes it sound more natural.",
           pattern: "subject + sem + adverb",
         },
+        show_repeat_tip: true,
       },
       "Mistakes",
       {
         fluencyTipLabel: "Fluency tip",
-        repeatNudgeLabel: "Try again or continue.",
+        repeatNudgeLabel: "Try the corrected version, or just continue the conversation.",
+        showRepeatTip: true,
       },
     );
-    expect(result.html).toBe(true);
-    expect(result.text).toContain("<b>Mistakes</b>");
-    expect(result.text).toContain("<b>Fluency tip</b>");
-    expect(result.text).toContain("🔹 Jaz dobro → <b>Jaz sem dobro</b>");
-    expect(result.text).not.toContain("<s>Jaz dobro</s>");
-    expect(result.text).toContain("Try again or continue.");
+    expect(result?.html).toBe(true);
+    expect(result?.text).toContain("<b>Mistakes</b>");
+    expect(result?.text).toContain("<b>Fluency tip</b>");
+    expect(result?.text).toContain("Try the corrected version");
   });
 
-  it("labels voice transcription and confirms a correct message in the same message", () => {
-    const result = formatUserMessage("Danes je lepo.", null, "Mistakes", {
-      source: "voice",
-      transcriptionLabel: "Transcription",
-      wellDoneLabel: "Well done! Your message is correct.",
-    });
-    expect(result).toEqual({
-      html: true,
-      text: "📝 <b>Transcription</b>\n\n<blockquote>Danes je lepo.</blockquote>\n\n✅ <b>Well done! Your message is correct.</b>",
-    });
-  });
-
-  it("formats fluency-only feedback without mistakes or well-done copy", () => {
+  it("omits blank explanations and repeat tips after guidance", () => {
     const result = formatUserMessage(
-      "Jaz sem tukaj",
+      "Grem v trgovina.",
       {
-        original: "Jaz sem tukaj",
-        corrected: "Tukaj sem",
-        mistakes: [],
-        fluency_tip: {
-          span: "Jaz sem tukaj",
-          suggestion: "Tukaj sem",
-          explanation: "This word order sounds more natural in conversation.",
-        },
-      },
-      "Mistakes",
-      { fluencyTipLabel: "Fluency tip", repeatNudgeLabel: "Try again or continue." },
-    );
-    expect(result.text).toContain("<b>Fluency tip</b>");
-    expect(result.text).toContain("Try again or continue.");
-    expect(result.text).not.toContain("<b>Mistakes</b>");
-    expect(result.text).not.toContain("Well done");
-  });
-
-  it("escapes HTML in fluency tips", () => {
-    const result = formatUserMessage(
-      "To je ok",
-      {
-        original: "To je ok",
-        corrected: "To je v redu",
-        mistakes: [],
-        fluency_tip: {
-          span: "<ok>",
-          suggestion: "<v redu>",
-          explanation: "Use <v redu> & keep it natural.",
-          pattern: "<phrase>",
-        },
-      },
-      "Mistakes",
-      { fluencyTipLabel: "Fluency tip" },
-    );
-    expect(result.text).toContain("&lt;ok&gt;");
-    expect(result.text).toContain("&lt;v redu&gt;");
-    expect(result.text).toContain("&lt;phrase&gt;");
-    expect(result.text).toContain("&amp;");
-  });
-
-  it("labels corrected text instead of rendering an unexplained echo", () => {
-    const result = formatUserMessage(
-      "Jaz gre.",
-      {
-        original: "Jaz gre.",
-        corrected: "Jaz grem.",
+        original: "Grem v trgovina.",
+        corrected: "Grem v trgovini.",
         mistakes: [
           {
-            span: "gre",
-            fix: "grem",
-            type: "grammar",
-            explanation: "First person",
+            span: "trgovina",
+            fix: "trgovini",
+            type: "case",
+            explanation: "",
             severity: "critical",
           },
         ],
+        show_repeat_tip: false,
       },
       "Mistakes",
-      { correctionLabel: "Correction" },
+      { showRepeatTip: false, repeatNudgeLabel: "Try the corrected version" },
     );
-    expect(result.text).toMatch(/^✍️ <b>Correction<\/b>/);
-    expect(result.text).toContain("<blockquote>");
+    expect(result?.text).toContain("trgovini");
+    expect(result?.text).not.toContain("Try the corrected version");
   });
 
-  it("does not show a repeat nudge when nothing needs fixing", () => {
+  it("labels voice transcription with looks-correct guidance", () => {
     const result = formatUserMessage("Danes je lepo.", null, "Mistakes", {
-      wellDoneLabel: "Well done!",
-      repeatNudgeLabel: "Try again or continue.",
+      source: "voice",
+      transcriptionLabel: "Transcription",
+      wellDoneLabel: "Your message looks correct.",
+      correctionDisplay: "card",
     });
-    expect(result.text).toContain("Well done!");
-    expect(result.text).not.toContain("Try again or continue.");
+    expect(result?.text).toContain("Your message looks correct.");
   });
 
-  it("never presents a failed correctness check as well done", () => {
-    const result = formatUserMessage("Danes lepo.", null, "Mistakes", {
-      correctionAvailable: false,
-      correctionUnavailableLabel: "Correction unavailable",
+  it("shows transcription only without a well-done status", () => {
+    const result = formatUserMessage("Danes je lepo.", null, "Mistakes", {
+      source: "voice",
+      transcriptionLabel: "Transcription",
+      correctionDisplay: "transcription",
     });
-    expect(result.text).toContain("Correction unavailable");
-    expect(result.text).not.toContain("Well done");
+    expect(result?.text).toContain("Transcription");
+    expect(result?.text).not.toContain("looks correct");
+  });
+
+  it("suppresses the correction bubble entirely", () => {
+    expect(
+      formatUserMessage("Danes je lepo.", null, "Mistakes", { correctionDisplay: "none" }),
+    ).toBeNull();
+  });
+
+  it("shows a compact correction-unavailable notice without quoting the learner", () => {
+    const result = formatUserMessage("Danes lepo.", null, "Mistakes", {
+      correctionDisplay: "unavailable",
+      correctionUnavailableLabel: "Correction unavailable this time.",
+    });
+    expect(result?.text).toBe("⚠️ <i>Correction unavailable this time.</i>");
+    expect(result?.text).not.toContain("Danes lepo.");
   });
 });

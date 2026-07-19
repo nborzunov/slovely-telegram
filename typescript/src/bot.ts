@@ -65,7 +65,7 @@ async function applyCorrection(
   userText: string,
   correction: Awaited<ReturnType<RestClient["processMessage"]>>["correction"],
   source: "text" | "voice",
-  correctionAvailable: boolean,
+  correctionDisplay: Awaited<ReturnType<RestClient["processMessage"]>>["correction_display"],
 ): Promise<void> {
   const formatted = formatUserMessage(
     userText,
@@ -79,9 +79,14 @@ async function applyCorrection(
       repeatNudgeLabel: translator.t(prefs.ui_lang, "correction.repeat_nudge"),
       wellDoneLabel: translator.t(prefs.ui_lang, "correction.well_done"),
       correctionUnavailableLabel: translator.t(prefs.ui_lang, "correction.unavailable"),
-      correctionAvailable,
+      correctionDisplay,
+      showRepeatTip: correction?.show_repeat_tip ?? false,
     },
   );
+  if (!formatted) {
+    await context.api.deleteMessage(context.chat?.id ?? 0, messageId);
+    return;
+  }
   await context.api.editMessageText(context.chat?.id ?? 0, messageId, formatted.text, {
     parse_mode: "HTML",
   });
@@ -531,7 +536,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         context.message.text,
         response.correction,
         "text",
-        !response.integration_errors.some((error) => error.step === "correction"),
+        response.correction_display,
       );
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
@@ -585,14 +590,16 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         transcript.text,
         response.correction,
         "voice",
-        !response.integration_errors.some((error) => error.step === "correction"),
+        response.correction_display,
       );
-      await context.api.editMessageReplyMarkup(context.chat.id, transcriptMessage.message_id, {
-        reply_markup: new InlineKeyboard().text(
-          translator.t(prefs.ui_lang, "stt.report"),
-          `stt_report:${transcriptMessage.message_id}`,
-        ),
-      });
+      if (response.correction_display !== "none") {
+        await context.api.editMessageReplyMarkup(context.chat.id, transcriptMessage.message_id, {
+          reply_markup: new InlineKeyboard().text(
+            translator.t(prefs.ui_lang, "stt.report"),
+            `stt_report:${transcriptMessage.message_id}`,
+          ),
+        });
+      }
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
       if (error instanceof RestClientError && error.status === 403) {
