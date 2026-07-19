@@ -2,10 +2,12 @@ import type { components, paths } from "./generated/api.js";
 import {
   accessInfoSchema,
   featureDecisionSchema,
+  howToSayResponseSchema,
   messageResponseSchema,
   userSettingsSchema,
   type AccessInfo,
   type FeatureDecision,
+  type HowToSayResponse,
   type MessageResponse,
   type UserSettings,
 } from "./models.js";
@@ -132,6 +134,15 @@ export class RestClient {
     );
   }
 
+  async howToSay(userId: number, text: string): Promise<HowToSayResponse> {
+    return howToSayResponseSchema.parse(
+      await this.dynamicRequest("POST", "/v1/how-to-say", {
+        query: new URLSearchParams({ user_id: String(userId) }),
+        body: { text },
+      }),
+    );
+  }
+
   async transcribeVoice(
     userId: number,
     audio: Uint8Array,
@@ -193,24 +204,40 @@ export class RestClient {
     });
   }
 
-  async getPendingPhraseBroadcast(): Promise<Record<string, unknown> | null> {
-    return (await this.dynamicRequest(
+  async getPendingDailyPhrases(): Promise<Array<Record<string, unknown>>> {
+    const payload = (await this.dynamicRequest(
       "GET",
       "/v1/admin/phrase-of-the-day/pending-broadcast",
-    )) as Record<string, unknown> | null;
+    )) as { deliveries?: Array<Record<string, unknown>> } | null;
+    return payload?.deliveries ?? [];
   }
 
-  async markPhraseBroadcasted(phraseId: number): Promise<void> {
+  /** @deprecated Use getPendingDailyPhrases */
+  async getPendingPhraseBroadcast(): Promise<Record<string, unknown> | null> {
+    const deliveries = await this.getPendingDailyPhrases();
+    return deliveries[0] ?? null;
+  }
+
+  async markDailyPhraseDelivered(phraseId: number): Promise<void> {
     await this.dynamicRequest("POST", `/v1/admin/phrase-of-the-day/${phraseId}/mark-broadcasted`);
+  }
+
+  /** @deprecated Use markDailyPhraseDelivered */
+  async markPhraseBroadcasted(phraseId: number): Promise<void> {
+    await this.markDailyPhraseDelivered(phraseId);
   }
 
   async getAllTelegramIds(): Promise<number[]> {
     return (await this.dynamicRequest("GET", "/v1/users/telegram-ids")) as number[];
   }
 
-  async sendPhraseFeedback(phraseId: number, action: "useful" | "not_useful"): Promise<void> {
+  async sendPhraseFeedback(
+    userId: number,
+    phraseId: number,
+    action: "more_like_this" | "not_for_me",
+  ): Promise<void> {
     await this.dynamicRequest("POST", "/v1/telegram/callback-query/phrase-feedback", {
-      body: { phrase_id: phraseId, action },
+      body: { user_id: userId, phrase_id: phraseId, action },
     });
   }
 

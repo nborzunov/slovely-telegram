@@ -90,9 +90,26 @@ export async function broadcastDailyPhrases(bot: Bot, rest: RestClient): Promise
         for (const bubble of delivery.bubbles) {
           const text = bubbleText(bubble);
           if (!text) continue;
+          const kind =
+            typeof bubble === "object" && bubble !== null && "kind" in bubble
+              ? (bubble as { kind?: unknown }).kind
+              : undefined;
+          const phraseId =
+            typeof bubble === "object" && bubble !== null && "phrase_id" in bubble
+              ? Number((bubble as { phrase_id?: unknown }).phrase_id)
+              : NaN;
+          const uiLang = typeof delivery.ui_lang === "string" ? delivery.ui_lang : "en";
+          const labels = BUTTONS[uiLang] ?? BUTTONS.en!;
+          const keyboard =
+            kind === "phrase" && Number.isFinite(phraseId)
+              ? new InlineKeyboard()
+                  .text(labels.more, `phrase_feedback:${phraseId}:more_like_this`)
+                  .text(labels.notForMe, `phrase_feedback:${phraseId}:not_for_me`)
+              : undefined;
           await bot.api.sendMessage(chatId, text, {
             parse_mode: "HTML",
             disable_notification: !bubbleNotify(bubble),
+            ...(keyboard ? { reply_markup: keyboard } : {}),
           });
         }
         await rest.markDailyPhraseDelivered(id);
