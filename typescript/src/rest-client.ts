@@ -208,27 +208,106 @@ export class RestClient {
     });
   }
 
+  async getPendingOutreach(): Promise<
+    Array<
+      | {
+          type: "lifecycle_package";
+          id: number;
+          telegram_id: number;
+          ui_lang: string;
+          bubbles: Array<{
+            kind: string;
+            text: string;
+            notify: boolean;
+            phrase_id?: number;
+            checkout_url?: string | null;
+          }>;
+        }
+      | {
+          type: "daily_phrase";
+          id: number;
+          telegram_id: number;
+          ui_lang: string;
+          phrase_text?: string;
+          translation?: string;
+          examples?: unknown;
+          card_html?: string;
+        }
+    >
+  > {
+    const payload = (await this.dynamicRequest("GET", "/v1/admin/outreach/pending")) as {
+      deliveries?: Array<Record<string, unknown>>;
+    } | null;
+    const deliveries = payload?.deliveries ?? [];
+    return deliveries.map((row) => {
+      if (row.type === "lifecycle_package" || Array.isArray(row.bubbles)) {
+        return {
+          type: "lifecycle_package" as const,
+          id: Number(row.id),
+          telegram_id: Number(row.telegram_id),
+          ui_lang: typeof row.ui_lang === "string" ? row.ui_lang : "en",
+          bubbles: Array.isArray(row.bubbles)
+            ? (row.bubbles as Array<{
+                kind: string;
+                text: string;
+                notify: boolean;
+                phrase_id?: number;
+                checkout_url?: string | null;
+              }>)
+            : [],
+        };
+      }
+      const daily: {
+        type: "daily_phrase";
+        id: number;
+        telegram_id: number;
+        ui_lang: string;
+        phrase_text?: string;
+        translation?: string;
+        examples?: unknown;
+        card_html?: string;
+      } = {
+        type: "daily_phrase",
+        id: Number(row.id),
+        telegram_id: Number(row.telegram_id),
+        ui_lang: typeof row.ui_lang === "string" ? row.ui_lang : "en",
+      };
+      if (typeof row.phrase_text === "string") daily.phrase_text = row.phrase_text;
+      if (typeof row.translation === "string") daily.translation = row.translation;
+      if (row.examples !== undefined) daily.examples = row.examples;
+      if (typeof row.card_html === "string") daily.card_html = row.card_html;
+      return daily;
+    });
+  }
+
+  async markOutreachDelivered(
+    deliveryId: number,
+    type: "lifecycle_package" | "daily_phrase",
+  ): Promise<void> {
+    await this.dynamicRequest("POST", `/v1/admin/outreach/${deliveryId}/mark-delivered`, {
+      query: new URLSearchParams({ type }),
+    });
+  }
+
+  /** @deprecated Prefer getPendingOutreach */
   async getPendingDailyPhrases(): Promise<Array<Record<string, unknown>>> {
-    const payload = (await this.dynamicRequest(
-      "GET",
-      "/v1/admin/phrase-of-the-day/pending-broadcast",
-    )) as { deliveries?: Array<Record<string, unknown>> } | null;
-    return payload?.deliveries ?? [];
+    return (await this.getPendingOutreach()) as unknown as Array<Record<string, unknown>>;
   }
 
-  /** @deprecated Use getPendingDailyPhrases */
+  /** @deprecated Use getPendingOutreach */
   async getPendingPhraseBroadcast(): Promise<Record<string, unknown> | null> {
-    const deliveries = await this.getPendingDailyPhrases();
-    return deliveries[0] ?? null;
+    const deliveries = await this.getPendingOutreach();
+    return (deliveries[0] as unknown as Record<string, unknown>) ?? null;
   }
 
+  /** @deprecated Prefer markOutreachDelivered */
   async markDailyPhraseDelivered(phraseId: number): Promise<void> {
-    await this.dynamicRequest("POST", `/v1/admin/phrase-of-the-day/${phraseId}/mark-broadcasted`);
+    await this.markOutreachDelivered(phraseId, "daily_phrase");
   }
 
-  /** @deprecated Use markDailyPhraseDelivered */
+  /** @deprecated Use markOutreachDelivered */
   async markPhraseBroadcasted(phraseId: number): Promise<void> {
-    await this.markDailyPhraseDelivered(phraseId);
+    await this.markOutreachDelivered(phraseId, "daily_phrase");
   }
 
   async getAllTelegramIds(): Promise<number[]> {
