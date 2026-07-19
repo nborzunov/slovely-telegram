@@ -32,5 +32,5 @@ export function defaultCorrectionMode(level: Level): CorrectionMode {
 }
 
 export function voiceSpeedValue(speed: VoiceSpeed): number {
-  return 0.9 * ({ slow: 0.9, normal: 1, fast: 1.1 } satisfies Record<VoiceSpeed, number>)[speed];
+  return ({ slow: 0.9, normal: 1, fast: 1.1 } satisfies Record<VoiceSpeed, number>)[speed];
 }

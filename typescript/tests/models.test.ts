@@ -13,6 +13,8 @@ describe("Telegram domain models", () => {
   it("keeps level correction defaults and voice multipliers", () => {
     expect(defaultCorrectionMode("beginner")).toBe("comprehensive");
     expect(defaultCorrectionMode("advanced")).toBe("critical");
-    expect(voiceSpeedValue("normal")).toBe(0.9);
+    expect(voiceSpeedValue("slow")).toBe(0.9);
+    expect(voiceSpeedValue("normal")).toBe(1);
+    expect(voiceSpeedValue("fast")).toBe(1.1);
   });
 });
