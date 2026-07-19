@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { webhookCallback } from "grammy";
 
 import { createBot } from "./bot.js";
+import { botCommandMenu } from "./commands.js";
 import { loadConfig } from "./config.js";
 
 try {
@@ -27,12 +28,7 @@ const bot = createBot(config.botToken, {
 });
 const stopJobs = scheduleJobs(bot, restClient);
 
-await bot.api.setMyCommands(
-  ["start", "help", "settings", "reset"].map((command) => ({
-    command,
-    description: translator.t("en", `commands.${command}`),
-  })),
-);
+await bot.api.setMyCommands(botCommandMenu(translator));
 
 // webhookCallback marks the bot as webhook-managed and deliberately disables
 // bot.start(). Only create it in webhook mode so polling can start normally.

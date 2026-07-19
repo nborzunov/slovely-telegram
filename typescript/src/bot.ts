@@ -283,12 +283,11 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
   });
 
   bot.command("reset", async (context) => {
-    const userId = await authorize(context, rest);
-    if (userId === null) return;
-    const prefs = await rest.resetConversation(userId);
-    await context.reply(translator.t(prefs.ui_lang, "reset.done"), {
-      reply_markup: practiceTopicKeyboard(translator, prefs.ui_lang),
-    });
+    await startConversationReset(context, rest, translator);
+  });
+
+  bot.command("new", async (context) => {
+    await startConversationReset(context, rest, translator);
   });
 
   bot.command("how", async (context) => {
