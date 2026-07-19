@@ -66,6 +66,14 @@ export class SettingsService {
     return this.rest.patchSettings(userId, { begin_custom_topic: true });
   }
 
+  beginHowToSay(userId: number): Promise<UserSettings> {
+    return this.rest.patchSettings(userId, { pending_action: "awaiting_how_to_say" });
+  }
+
+  clearPendingAction(userId: number): Promise<UserSettings> {
+    return this.rest.patchSettings(userId, { pending_action: null });
+  }
+
   setCustomTopic(userId: number, text: string): Promise<UserSettings> {
     return this.rest.patchSettings(userId, { custom_topic: text.trim() });
   }
