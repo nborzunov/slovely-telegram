@@ -59,9 +59,7 @@ export function formatUserMessage(
   } = {},
 ): { text: string; html: boolean } | null {
   const source = options.source ?? "text";
-  const display =
-    options.correctionDisplay ??
-    (correction ? "card" : "card");
+  const display = options.correctionDisplay ?? "card";
 
   if (display === "none") return null;
 
