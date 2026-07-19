@@ -26,7 +26,7 @@ const bot = createBot(config.botToken, {
   translator,
   adminIds: config.adminTelegramIds,
 });
-const stopJobs = scheduleJobs(bot, restClient);
+const stopJobs = scheduleJobs(bot, restClient, translator);
 
 await bot.api.setMyCommands(botCommandMenu(translator));
 

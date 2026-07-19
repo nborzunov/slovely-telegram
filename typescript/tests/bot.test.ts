@@ -199,6 +199,8 @@ describe("Telegram bot", () => {
     const rest = {
       telegramServiceUpsert: vi.fn().mockResolvedValue(99),
       checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      getSettings: vi.fn().mockResolvedValue(settings),
+      assertCanPractice: vi.fn().mockResolvedValue(undefined),
       resetConversation: vi.fn().mockResolvedValue(settings),
       generateOpener,
     } as unknown as RestClient;
@@ -270,6 +272,8 @@ describe("Telegram bot", () => {
     const rest = {
       telegramServiceUpsert: vi.fn().mockResolvedValue(99),
       checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      getSettings: vi.fn().mockResolvedValue(settings),
+      assertCanPractice: vi.fn().mockResolvedValue(undefined),
       resetConversation,
       generateOpener,
     } as unknown as RestClient;
@@ -319,12 +323,73 @@ describe("Telegram bot", () => {
     expect(generateOpener).not.toHaveBeenCalled();
   });
 
+  it("shows the Premium card for /new when practice is unavailable", async () => {
+    const { RestClientError } = await import("../src/rest-client.js");
+    const resetConversation = vi.fn();
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      getSettings: vi.fn().mockResolvedValue(settings),
+      assertCanPractice: vi.fn().mockRejectedValue(
+        new RestClientError("REST request failed with 403", 403, {
+          detail: "Payment required",
+          paywall: {
+            message: "Continue with Premium",
+            checkout_url: "https://checkout.stripe.com/test",
+          },
+        }),
+      ),
+      resetConversation,
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi.fn().mockResolvedValue(settings),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        ({ "paywall.subscribe_button": "Continue with Premium" })[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 12, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 19,
+      message: {
+        message_id: 19,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "/new",
+        entities: [{ offset: 0, length: 4, type: "bot_command" }],
+      },
+    });
+
+    expect(resetConversation).not.toHaveBeenCalled();
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "Continue with Premium",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "Continue with Premium", url: "https://checkout.stripe.com/test" }],
+        ],
+      },
+    });
+  });
+
   it("starts Conversation Reset from Settings → New conversation", async () => {
     const generateOpener = vi.fn();
     const resetConversation = vi.fn().mockResolvedValue(settings);
     const rest = {
       telegramServiceUpsert: vi.fn().mockResolvedValue(99),
       checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      getSettings: vi.fn().mockResolvedValue(settings),
+      assertCanPractice: vi.fn().mockResolvedValue(undefined),
       resetConversation,
       generateOpener,
     } as unknown as RestClient;
@@ -734,6 +799,82 @@ describe("Telegram bot", () => {
       },
     });
   });
+
+  it.each([
+    {
+      uiLang: "sl",
+      button: "Nadaljuj s Premium",
+      message:
+        "✨ Nadaljuj s Premium\n\nPorabil si vseh 10 brezplačnih vaj. Naroči se, da lahko nadaljuješ klepet s Slovely.",
+    },
+    {
+      uiLang: "ru",
+      button: "Продолжить с Premium",
+      message:
+        "✨ Продолжить с Premium\n\nТы использовал все 10 бесплатных практических ходов. Оформи подписку, чтобы продолжить общение со Slovely.",
+    },
+  ] as const)(
+    "shows the localized Premium subscribe button for $uiLang",
+    async ({ uiLang, button, message }) => {
+      const { RestClientError } = await import("../src/rest-client.js");
+      const rest = {
+        telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+        checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+        processMessage: vi.fn().mockRejectedValue(
+          new RestClientError("REST request failed with 403", 403, {
+            detail: message,
+            paywall: { message, checkout_url: "https://checkout.stripe.com/test" },
+          }),
+        ),
+      } as unknown as RestClient;
+      const settingsService = {
+        get: vi.fn().mockResolvedValue({ ...settings, ui_lang: uiLang }),
+        effectiveCorrectionMode: vi.fn().mockReturnValue("comprehensive"),
+      } as unknown as SettingsService;
+      const translator = {
+        t: (language: string, key: string) => {
+          expect(language).toBe(uiLang);
+          return (
+            (
+              {
+                "paywall.subscribe_button": button,
+                "correction.mistakes": "Mistakes",
+                "voice.show_text": "Text",
+              } as Record<string, string>
+            )[key] ?? key
+          );
+        },
+      } as unknown as Translator;
+      const bot = createBot("123:token", { rest, settings: settingsService, translator });
+      bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+      const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+      bot.api.config.use((_previous, method, payload) => {
+        calls.push({ method, payload });
+        return Promise.resolve({
+          ok: true,
+          result: { message_id: 10, date: 1, chat: { id: 99, type: "private" } },
+        });
+      });
+
+      await bot.handleUpdate({
+        update_id: 30,
+        message: {
+          message_id: 30,
+          date: 1,
+          chat: { id: 99, type: "private" },
+          from: { id: 99, is_bot: false, first_name: "Nina" },
+          text: "Jaz gre.",
+        },
+      });
+
+      expect(calls.find(({ method }) => method === "editMessageText")?.payload).toMatchObject({
+        text: message,
+        reply_markup: {
+          inline_keyboard: [[{ text: button, url: "https://checkout.stripe.com/test" }]],
+        },
+      });
+    },
+  );
 
   it("returns a How-to-Say card for /how with text without starting practice", async () => {
     const howToSay = vi.fn().mockResolvedValue({

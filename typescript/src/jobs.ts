@@ -1,12 +1,8 @@
 import { InlineKeyboard, type Bot } from "grammy";
 
+import { escapeHtml } from "./formatters.js";
 import type { RestClient } from "./rest-client.js";
-
-const BUTTONS: Record<string, { more: string; notForMe: string }> = {
-  en: { more: "More like this", notForMe: "Not for me" },
-  sl: { more: "Več takih", notForMe: "Ni zame" },
-  ru: { more: "Ещё такие", notForMe: "Не для меня" },
-};
+import type { Translator } from "./translator.js";
 
 export function formatDailyPhrase(delivery: {
   phrase_text?: unknown;
@@ -64,10 +60,6 @@ export function formatDailyPhrase(delivery: {
   return lines.join("\n");
 }
 
-function escapeHtml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-
 function bubbleText(bubble: unknown): string {
   if (typeof bubble !== "object" || bubble === null) return "";
   const text = (bubble as { text?: unknown }).text;
@@ -79,7 +71,21 @@ function bubbleNotify(bubble: unknown): boolean {
   return (bubble as { notify?: unknown }).notify === true;
 }
 
-export async function broadcastDailyPhrases(bot: Bot, rest: RestClient): Promise<void> {
+function phraseFeedbackKeyboard(
+  translator: Translator,
+  uiLang: string,
+  phraseId: number,
+): InlineKeyboard {
+  return new InlineKeyboard()
+    .text(translator.t(uiLang, "phrase.more_like_this"), `phrase_feedback:${phraseId}:more_like_this`)
+    .text(translator.t(uiLang, "phrase.not_for_me"), `phrase_feedback:${phraseId}:not_for_me`);
+}
+
+export async function broadcastDailyPhrases(
+  bot: Bot,
+  rest: RestClient,
+  translator: Translator,
+): Promise<void> {
   const pending = await rest.getPendingDailyPhrases();
   for (const delivery of pending) {
     const id = Number(delivery.id);
@@ -99,12 +105,9 @@ export async function broadcastDailyPhrases(bot: Bot, rest: RestClient): Promise
               ? Number((bubble as { phrase_id?: unknown }).phrase_id)
               : NaN;
           const uiLang = typeof delivery.ui_lang === "string" ? delivery.ui_lang : "en";
-          const labels = BUTTONS[uiLang] ?? BUTTONS.en!;
           const keyboard =
             kind === "phrase" && Number.isFinite(phraseId)
-              ? new InlineKeyboard()
-                  .text(labels.more, `phrase_feedback:${phraseId}:more_like_this`)
-                  .text(labels.notForMe, `phrase_feedback:${phraseId}:not_for_me`)
+              ? phraseFeedbackKeyboard(translator, uiLang, phraseId)
               : undefined;
           await bot.api.sendMessage(chatId, text, {
             parse_mode: "HTML",
@@ -116,11 +119,8 @@ export async function broadcastDailyPhrases(bot: Bot, rest: RestClient): Promise
         continue;
       }
       const uiLang = typeof delivery.ui_lang === "string" ? delivery.ui_lang : "en";
-      const labels = BUTTONS[uiLang] ?? BUTTONS.en!;
       const text = formatDailyPhrase(delivery);
-      const keyboard = new InlineKeyboard()
-        .text(labels.more, `phrase_feedback:${id}:more_like_this`)
-        .text(labels.notForMe, `phrase_feedback:${id}:not_for_me`);
+      const keyboard = phraseFeedbackKeyboard(translator, uiLang, id);
       await bot.api.sendMessage(chatId, text, {
         parse_mode: "HTML",
         reply_markup: keyboard,
@@ -138,16 +138,20 @@ export const broadcastPhraseOfTheDay = broadcastDailyPhrases;
 /** @deprecated Use formatDailyPhrase */
 export const formatPhraseOfTheDay = formatDailyPhrase;
 
-export async function runPhraseBroadcastJob(bot: Bot, rest: RestClient): Promise<void> {
+export async function runPhraseBroadcastJob(
+  bot: Bot,
+  rest: RestClient,
+  translator: Translator,
+): Promise<void> {
   try {
-    await broadcastDailyPhrases(bot, rest);
+    await broadcastDailyPhrases(bot, rest, translator);
   } catch (error) {
     process.stderr.write(`Daily Phrase delivery job failed: ${String(error)}\n`);
   }
 }
 
-export function scheduleJobs(bot: Bot, rest: RestClient): () => void {
-  const timer = setInterval(() => void runPhraseBroadcastJob(bot, rest), 60_000);
+export function scheduleJobs(bot: Bot, rest: RestClient, translator: Translator): () => void {
+  const timer = setInterval(() => void runPhraseBroadcastJob(bot, rest, translator), 60_000);
   timer.unref();
   return () => clearInterval(timer);
 }

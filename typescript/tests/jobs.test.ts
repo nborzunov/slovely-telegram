@@ -47,7 +47,15 @@ describe("scheduled jobs", () => {
       ]),
       markDailyPhraseDelivered,
     } as never;
-    await broadcastDailyPhrases({ api: { sendMessage } } as never, rest);
+    await broadcastDailyPhrases({ api: { sendMessage } } as never, rest, {
+      t: (_language: string, key: string) =>
+        (
+          ({
+            "phrase.more_like_this": "More like this",
+            "phrase.not_for_me": "Not for me",
+          }) as Record<string, string>
+        )[key] ?? key,
+    } as never);
     const call = sendMessage.mock.calls[0] as unknown[] | undefined;
     expect(call?.[0]).toBe(99);
     expect(call?.[1]).toContain("<b>Daily Phrase</b>");
@@ -82,7 +90,15 @@ describe("scheduled jobs", () => {
       ]),
       markDailyPhraseDelivered,
     } as never;
-    await broadcastDailyPhrases({ api: { sendMessage } } as never, rest);
+    await broadcastDailyPhrases({ api: { sendMessage } } as never, rest, {
+      t: (_language: string, key: string) =>
+        (
+          ({
+            "phrase.more_like_this": "More like this",
+            "phrase.not_for_me": "Not for me",
+          }) as Record<string, string>
+        )[key] ?? key,
+    } as never);
     expect(sendMessage).toHaveBeenCalledTimes(2);
     expect(sendMessage.mock.calls[0]?.[2]).toEqual({
       parse_mode: "HTML",
@@ -100,7 +116,7 @@ describe("scheduled jobs", () => {
     const rest = { getPendingDailyPhrases: vi.fn().mockRejectedValue(error) } as never;
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
 
-    await expect(runPhraseBroadcastJob({} as never, rest)).resolves.toBeUndefined();
+    await expect(runPhraseBroadcastJob({} as never, rest, { t: () => "" } as never)).resolves.toBeUndefined();
     expect(stderr).toHaveBeenCalledWith(
       expect.stringContaining("Daily Phrase delivery job failed"),
     );

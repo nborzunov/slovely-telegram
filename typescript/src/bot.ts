@@ -17,7 +17,7 @@ import {
   settingsKeyboard,
   voiceSpeedKeyboard,
 } from "./keyboards.js";
-import type { UserSettings } from "./models.js";
+import type { MessageResponse, UserSettings } from "./models.js";
 import { RestClientError, type RestClient } from "./rest-client.js";
 import type { SettingsService } from "./settings-service.js";
 import type { Translator } from "./translator.js";
@@ -65,7 +65,7 @@ async function applyCorrection(
   userText: string,
   correction: Awaited<ReturnType<RestClient["processMessage"]>>["correction"],
   source: "text" | "voice",
-  correctionDisplay: Awaited<ReturnType<RestClient["processMessage"]>>["correction_display"],
+  correctionDisplay: MessageResponse["correction_display"],
 ): Promise<void> {
   const formatted = formatUserMessage(
     userText,
@@ -178,9 +178,22 @@ async function startConversationReset(
 ): Promise<void> {
   const userId = await authorize(context, rest);
   if (userId === null) return;
-  const prefs = await rest.resetConversation(userId);
-  const text = translator.t(prefs.ui_lang, "reset.done");
-  const replyMarkup = practiceTopicKeyboard(translator, prefs.ui_lang);
+  const prefs = await rest.getSettings(userId);
+  try {
+    await rest.assertCanPractice(userId);
+  } catch (error) {
+    if (error instanceof RestClientError && error.status === 403) {
+      await replyWithPaywall(context, error.body, {
+        translator,
+        uiLang: prefs.ui_lang,
+      });
+      return;
+    }
+    throw error;
+  }
+  const resetPrefs = await rest.resetConversation(userId);
+  const text = translator.t(resetPrefs.ui_lang, "reset.done");
+  const replyMarkup = practiceTopicKeyboard(translator, resetPrefs.ui_lang);
   if (mode === "edit") {
     await context.editMessageText(text, { reply_markup: replyMarkup });
     return;

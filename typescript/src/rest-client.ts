@@ -105,6 +105,10 @@ export class RestClient {
     );
   }
 
+  async assertCanPractice(userId: number): Promise<void> {
+    await this.dynamicRequest("GET", `/v1/users/${userId}/practice-eligibility`);
+  }
+
   async processMessage(
     userId: number,
     text: string,
