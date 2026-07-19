@@ -50,6 +50,8 @@ export const settingsKeyboard = (t: Translator, lang: string) =>
     .row()
     .text(t.t(lang, "settings.pronouns"), "settings:pronouns")
     .row()
+    .text(t.t(lang, "settings.new_conversation"), "settings:new_conversation")
+    .row()
     .text(t.t(lang, "settings.advanced"), "settings:advanced");
 export const advancedSettingsKeyboard = (t: Translator, lang: string) =>
   new InlineKeyboard()

@@ -152,6 +152,7 @@ describe("Telegram bot", () => {
             "settings.interface_language": "Interface language",
             "settings.level": "Level",
             "settings.pronouns": "Pronouns",
+            "settings.new_conversation": "New conversation",
             "settings.advanced": "Advanced",
           }) as Record<string, string>
         )[key] ?? key,
@@ -186,6 +187,7 @@ describe("Telegram bot", () => {
           [{ text: "Interface language", callback_data: "settings:language" }],
           [{ text: "Level", callback_data: "settings:level" }],
           [{ text: "Pronouns", callback_data: "settings:pronouns" }],
+          [{ text: "New conversation", callback_data: "settings:new_conversation" }],
           [{ text: "Advanced", callback_data: "settings:advanced" }],
         ],
       },
@@ -260,6 +262,181 @@ describe("Telegram bot", () => {
       },
     });
     expect(generateOpener).not.toHaveBeenCalled();
+  });
+
+  it("treats /new as Conversation Reset with the topic picker", async () => {
+    const generateOpener = vi.fn();
+    const resetConversation = vi.fn().mockResolvedValue(settings);
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      resetConversation,
+      generateOpener,
+    } as unknown as RestClient;
+    const settingsService = {} as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        (
+          ({
+            "reset.done": "Choose a topic",
+            "topics.everyday": "Everyday chat",
+            "topics.food": "Food & cafes",
+            "topics.shopping": "Shopping & errands",
+            "topics.housing": "Home & housing",
+            "topics.work": "Work & studies",
+            "topics.health": "Health & official errands",
+            "topics.custom": "Write your own",
+          }) as Record<string, string>
+        )[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 12, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 15,
+      message: {
+        message_id: 15,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "/new",
+        entities: [{ offset: 0, length: 4, type: "bot_command" }],
+      },
+    });
+
+    expect(resetConversation).toHaveBeenCalledWith(99);
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "Choose a topic",
+    });
+    expect(generateOpener).not.toHaveBeenCalled();
+  });
+
+  it("starts Conversation Reset from Settings → New conversation", async () => {
+    const generateOpener = vi.fn();
+    const resetConversation = vi.fn().mockResolvedValue(settings);
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      resetConversation,
+      generateOpener,
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi.fn().mockResolvedValue(settings),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        (
+          ({
+            "reset.done": "Choose a topic",
+            "topics.everyday": "Everyday chat",
+            "topics.food": "Food & cafes",
+            "topics.shopping": "Shopping & errands",
+            "topics.housing": "Home & housing",
+            "topics.work": "Work & studies",
+            "topics.health": "Health & official errands",
+            "topics.custom": "Write your own",
+          }) as Record<string, string>
+        )[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 12, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 16,
+      callback_query: {
+        id: "settings-new",
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        data: "settings:new_conversation",
+        chat_instance: "1",
+        message: {
+          message_id: 16,
+          date: 1,
+          chat: { id: 99, type: "private" },
+          text: "Settings",
+        },
+      },
+    });
+
+    expect(resetConversation).toHaveBeenCalledWith(99);
+    expect(calls.find(({ method }) => method === "editMessageText")?.payload).toMatchObject({
+      text: "Choose a topic",
+    });
+    expect(generateOpener).not.toHaveBeenCalled();
+  });
+
+  it("sends a preset topic opener without a topic-set confirmation", async () => {
+    const generateOpener = vi.fn().mockResolvedValue({
+      reply: "Kako si danes?",
+      correction: null,
+      reply_audio_base64: null,
+      tts_failed: false,
+      integration_errors: [],
+    });
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      generateOpener,
+      createAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+    } as unknown as RestClient;
+    const settingsService = {
+      setTopic: vi.fn().mockResolvedValue({ ...settings, topic: "food" }),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) => key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 20, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 17,
+      callback_query: {
+        id: "topic-food",
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        data: "topic:food",
+        chat_instance: "1",
+        message: {
+          message_id: 17,
+          date: 1,
+          chat: { id: 99, type: "private" },
+          text: "Choose a topic",
+        },
+      },
+    });
+
+    expect(generateOpener).toHaveBeenCalledWith(99);
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "Kako si danes?",
+    });
+    expect(
+      calls.some(
+        ({ method, payload }) =>
+          method === "editMessageText" && String(payload.text ?? "").includes("Topic set"),
+      ),
+    ).toBe(false);
   });
 
   it("falls back to the topic picker when a custom topic is rejected", async () => {
@@ -554,6 +731,185 @@ describe("Telegram bot", () => {
         inline_keyboard: [
           [{ text: "Continue with Premium", url: "https://checkout.stripe.com/test" }],
         ],
+      },
+    });
+  });
+
+  it("returns a How-to-Say card for /how with text without starting practice", async () => {
+    const howToSay = vi.fn().mockResolvedValue({
+      query: "cheers",
+      phrase_text: "Na zdravje!",
+      translation: "Cheers!",
+      examples: ["Na zdravje! (Cheers!)"],
+      card_html: "🌟 <b>How to say</b> 🌟\n\n<i>Na zdravje!</i>",
+    });
+    const processMessage = vi.fn();
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      howToSay,
+      processMessage,
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi.fn().mockResolvedValue(settings),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) => key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 1, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 20,
+      message: {
+        message_id: 20,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "/how cheers",
+        entities: [{ offset: 0, length: 4, type: "bot_command" }],
+      },
+    });
+
+    expect(howToSay).toHaveBeenCalledWith(99, "cheers");
+    expect(processMessage).not.toHaveBeenCalled();
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "🌟 <b>How to say</b> 🌟\n\n<i>Na zdravje!</i>",
+      parse_mode: "HTML",
+    });
+  });
+
+  it("prompts then captures bare /how as a one-shot How-to-Say query", async () => {
+    const howToSay = vi.fn().mockResolvedValue({
+      query: "where is the pharmacy",
+      phrase_text: "Kje je lekarna?",
+      translation: "Where is the pharmacy?",
+      examples: ["Kje je lekarna? (Where is the pharmacy?)"],
+      card_html: "card",
+    });
+    const beginHowToSay = vi.fn().mockResolvedValue({
+      ...settings,
+      pending_action: "awaiting_how_to_say",
+    });
+    const clearPendingAction = vi.fn().mockResolvedValue(settings);
+    const processMessage = vi.fn();
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      howToSay,
+      processMessage,
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi
+        .fn()
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce({ ...settings, pending_action: "awaiting_how_to_say" }),
+      beginHowToSay,
+      clearPendingAction,
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        ({ "how.prompt": "What do you want to say?" })[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 1, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 21,
+      message: {
+        message_id: 21,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "/how",
+        entities: [{ offset: 0, length: 4, type: "bot_command" }],
+      },
+    });
+    expect(beginHowToSay).toHaveBeenCalledWith(99);
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "What do you want to say?",
+    });
+
+    await bot.handleUpdate({
+      update_id: 22,
+      message: {
+        message_id: 22,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "where is the pharmacy",
+      },
+    });
+    expect(clearPendingAction).toHaveBeenCalledWith(99);
+    expect(howToSay).toHaveBeenCalledWith(99, "where is the pharmacy");
+    expect(processMessage).not.toHaveBeenCalled();
+  });
+
+  it("shows the Premium card when How-to-Say is blocked", async () => {
+    const { RestClientError } = await import("../src/rest-client.js");
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      howToSay: vi.fn().mockRejectedValue(
+        new RestClientError("REST request failed with 403", 403, {
+          detail: "Premium required",
+          paywall: {
+            message: "Premium required",
+            checkout_url: "https://checkout.stripe.com/test",
+          },
+        }),
+      ),
+    } as unknown as RestClient;
+    const settingsService = {
+      get: vi.fn().mockResolvedValue(settings),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string) =>
+        ({ "paywall.subscribe_button": "Subscribe" })[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 1, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 23,
+      message: {
+        message_id: 23,
+        date: 1,
+        chat: { id: 99, type: "private" },
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        text: "/how hello",
+        entities: [{ offset: 0, length: 4, type: "bot_command" }],
+      },
+    });
+
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "Premium required",
+      reply_markup: {
+        inline_keyboard: [[{ text: "Subscribe", url: "https://checkout.stripe.com/test" }]],
       },
     });
   });
