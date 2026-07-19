@@ -40,7 +40,7 @@ describe("formatters", () => {
           span: "Jaz dobro",
           suggestion: "Jaz sem dobro",
           explanation: "Adding the verb makes it sound more natural.",
-          pattern: "subject + sem + adverb",
+          pattern: "vocabulary.slang_replacement",
         },
         show_repeat_tip: true,
       },
@@ -55,6 +55,7 @@ describe("formatters", () => {
     expect(result?.text).toContain("<b>Mistakes</b>");
     expect(result?.text).toContain("<b>Fluency tip</b>");
     expect(result?.text).toContain("Try the corrected version");
+    expect(result?.text).not.toContain("vocabulary.slang_replacement");
   });
 
   it("omits blank explanations and repeat tips after guidance", () => {

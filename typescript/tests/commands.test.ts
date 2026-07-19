@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { botCommandMenu, VISIBLE_BOT_COMMANDS } from "../src/commands.js";
+import {
+  botCommandMenu,
+  syncBotCommandMenus,
+  VISIBLE_BOT_COMMANDS,
+} from "../src/commands.js";
 import type { Translator } from "../src/translator.js";
 
 describe("Telegram command menu", () => {
@@ -29,5 +33,24 @@ describe("Telegram command menu", () => {
       { command: "settings", description: "Settings" },
       { command: "help", description: "Help" },
     ]);
+  });
+
+  it("clears stale language-scoped menus then publishes default and localized lists", async () => {
+    const deleteMyCommands = vi.fn().mockResolvedValue(true);
+    const setMyCommands = vi.fn().mockResolvedValue(true);
+    const translator = {
+      t: (language: string, key: string) => `${language}:${key}`,
+    } as unknown as Translator;
+
+    await syncBotCommandMenus(
+      { api: { deleteMyCommands, setMyCommands } } as never,
+      translator,
+    );
+
+    expect(deleteMyCommands).toHaveBeenCalledTimes(4);
+    expect(setMyCommands).toHaveBeenCalledTimes(4);
+    expect(setMyCommands.mock.calls[0]?.[0]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ command: "how" })]),
+    );
   });
 });

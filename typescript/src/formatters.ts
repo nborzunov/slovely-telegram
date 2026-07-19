@@ -1,4 +1,4 @@
-import type { CorrectionResult, Mistake } from "./models.js";
+import type { CorrectionResult, MessageResponse, Mistake } from "./models.js";
 
 export function escapeHtml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -40,8 +40,6 @@ export function highlightMistakes(original: string, mistakes: Mistake[]): string
   return parts.join("");
 }
 
-export type CorrectionDisplay = "card" | "none" | "transcription" | "unavailable";
-
 export function formatUserMessage(
   text: string,
   correction: CorrectionResult | null,
@@ -54,7 +52,7 @@ export function formatUserMessage(
     repeatNudgeLabel?: string;
     wellDoneLabel?: string;
     correctionUnavailableLabel?: string;
-    correctionDisplay?: CorrectionDisplay;
+    correctionDisplay?: MessageResponse["correction_display"];
     showRepeatTip?: boolean;
   } = {},
 ): { text: string; html: boolean } | null {
@@ -121,9 +119,6 @@ export function formatUserMessage(
           if (!fluencyTip.explanation.trim()) return swap;
           return `${swap}\n<blockquote><i>${escapeHtml(fluencyTip.explanation)}</i></blockquote>`;
         })(),
-        ...(fluencyTip.pattern
-          ? [`<blockquote><i>${escapeHtml(fluencyTip.pattern)}</i></blockquote>`]
-          : []),
       ]
     : [];
   const body = hasMistakes

@@ -37,6 +37,7 @@ async function sendPracticeReply(
   response: Awaited<ReturnType<RestClient["processMessage"]>>,
 ): Promise<void> {
   if (response.reply_audio_base64 && prefs.reply_mode === "voice") {
+    await context.replyWithChatAction("record_voice");
     const sent = await context.replyWithVoice(
       new InputFile(Buffer.from(response.reply_audio_base64, "base64")),
     );
@@ -420,7 +421,10 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const prefs = await settings.setTopic(userId, context.match[1] ?? "");
     await context.answerCallbackQuery();
     await recordAnalyticsEvent(rest, "bot.topic.selected", userId);
-    await context.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() });
+    const topicLabel = translator.t(prefs.ui_lang, `topics.${prefs.topic}`);
+    await context.editMessageText(
+      translator.t(prefs.ui_lang, "settings.topic_set", { topic: topicLabel }),
+    );
     await sendTopicOpener(context, rest, translator, prefs);
   });
 
@@ -536,6 +540,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const prefs = await settings.get(userId);
     const transcriptMessage = await context.reply("…");
     try {
+      await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
       const response = await rest.processMessage(
         userId,
         context.message.text,
@@ -573,7 +578,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       await context.reply(translator.t(prefs.ui_lang, "error.voice_too_long"));
       return;
     }
-    await context.replyWithChatAction("typing");
+    await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
     const transcriptMessage = await context.reply("…");
     const file = await context.api.getFile(context.message.voice.file_id);
     if (!file.file_path) throw new Error("Telegram voice file path is unavailable");
@@ -589,6 +594,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       },
     );
     try {
+      await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
       const response = await rest.processMessage(
         userId,
         transcript.text,

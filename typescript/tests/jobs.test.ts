@@ -10,8 +10,8 @@ const translator = {
   t: (_language: string, key: string) =>
     (
       ({
-        "phrase.more_like_this": "More like this",
-        "phrase.not_for_me": "Not for me",
+        "phrase.more_like_this": "👍 More like this",
+        "phrase.not_for_me": "👎 Not for me",
         "paywall.subscribe_button": "Continue with Premium",
       }) as Record<string, string>
     )[key] ?? key,
@@ -27,17 +27,17 @@ describe("scheduled jobs", () => {
         ui_lang: "en",
       }),
     ).toBe(
-      "🌟 <b>Daily Phrase</b> 🌟\n\n<i>Kako si?</i>\n\n🇬🇧 How are you?\n\n<b>Example:</b>\n🔹 <b>Kako si danes?</b>\n<blockquote><i>How are you today?</i></blockquote>\n\n💡 <i>Tip: Try using this phrase in your chat today.</i>",
+      "📅 <b>Daily Phrase</b>\n\n<i>Kako si?</i>\n\n🇬🇧 How are you?\n\n<b>Example:</b>\n🔹 <b>Kako si danes?</b>\n<blockquote><i>How are you today?</i></blockquote>\n\n💡 <i>Tip: Try using this phrase in your chat today.</i>",
     );
   });
 
   it("prefers the shared card_html from REST", () => {
     expect(
       formatDailyPhrase({
-        card_html: "🌟 <b>Daily Phrase</b> 🌟\n\n<i>Se mi zdi.</i>",
+        card_html: "📅 <b>Daily Phrase</b>\n\n<i>Se mi zdi.</i>",
         phrase_text: "ignored",
       }),
-    ).toBe("🌟 <b>Daily Phrase</b> 🌟\n\n<i>Se mi zdi.</i>");
+    ).toBe("📅 <b>Daily Phrase</b>\n\n<i>Se mi zdi.</i>");
   });
 
   it("delivers pending Daily Phrase cards with quiet feedback buttons", async () => {
@@ -51,7 +51,7 @@ describe("scheduled jobs", () => {
           telegram_id: 99,
           ui_lang: "en",
           card_html:
-            "🌟 <b>Daily Phrase</b> 🌟\n\n<i>Kako si?</i>\n\n🇬🇧 How are you?\n\n<b>Example:</b>\n🔹 <b>Kako si danes?</b>\n<blockquote><i>How are you today?</i></blockquote>\n\n💡 <i>Tip: Try using this phrase in your chat today.</i>",
+            "📅 <b>Daily Phrase</b>\n\n<i>Kako si?</i>\n\n🇬🇧 How are you?\n\n<b>Example:</b>\n🔹 <b>Kako si danes?</b>\n<blockquote><i>How are you today?</i></blockquote>\n\n💡 <i>Tip: Try using this phrase in your chat today.</i>",
         },
       ]),
       markOutreachDelivered,
@@ -65,8 +65,8 @@ describe("scheduled jobs", () => {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: "More like this", callback_data: "phrase_feedback:7:more_like_this" },
-            { text: "Not for me", callback_data: "phrase_feedback:7:not_for_me" },
+            { text: "👍 More like this", callback_data: "phrase_feedback:7:more_like_this" },
+            { text: "👎 Not for me", callback_data: "phrase_feedback:7:not_for_me" },
           ],
         ],
       },
@@ -93,7 +93,7 @@ describe("scheduled jobs", () => {
               modality: "text",
               phrase_id: 44,
             },
-            { kind: "prompt", text: "Bi nadaljevala?", notify: true, modality: "text" },
+            { kind: "prompt", text: "Želiš malo vaditi?", notify: true, modality: "text" },
             {
               kind: "premium_card",
               text: "Continue with Premium",
@@ -114,8 +114,8 @@ describe("scheduled jobs", () => {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: "More like this", callback_data: "phrase_feedback:44:more_like_this" },
-            { text: "Not for me", callback_data: "phrase_feedback:44:not_for_me" },
+            { text: "👍 More like this", callback_data: "phrase_feedback:44:more_like_this" },
+            { text: "👎 Not for me", callback_data: "phrase_feedback:44:not_for_me" },
           ],
         ],
       },

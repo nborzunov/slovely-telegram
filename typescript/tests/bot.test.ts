@@ -493,15 +493,12 @@ describe("Telegram bot", () => {
     });
 
     expect(generateOpener).toHaveBeenCalledWith(99);
+    expect(calls.find(({ method }) => method === "editMessageText")?.payload).toMatchObject({
+      text: "settings.topic_set",
+    });
     expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
       text: "Kako si danes?",
     });
-    expect(
-      calls.some(
-        ({ method, payload }) =>
-          method === "editMessageText" && String(payload.text ?? "").includes("Topic set"),
-      ),
-    ).toBe(false);
   });
 
   it("falls back to the topic picker when a custom topic is rejected", async () => {
@@ -882,7 +879,7 @@ describe("Telegram bot", () => {
       phrase_text: "Na zdravje!",
       translation: "Cheers!",
       examples: ["Na zdravje! (Cheers!)"],
-      card_html: "🌟 <b>How to say</b> 🌟\n\n<i>Na zdravje!</i>",
+      card_html: "💬 <b>How to say</b>\n\n<i>Na zdravje!</i>",
     });
     const processMessage = vi.fn();
     const rest = {
@@ -923,7 +920,7 @@ describe("Telegram bot", () => {
     expect(howToSay).toHaveBeenCalledWith(99, "cheers");
     expect(processMessage).not.toHaveBeenCalled();
     expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
-      text: "🌟 <b>How to say</b> 🌟\n\n<i>Na zdravje!</i>",
+      text: "💬 <b>How to say</b>\n\n<i>Na zdravje!</i>",
       parse_mode: "HTML",
     });
   });

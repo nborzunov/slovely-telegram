@@ -24,9 +24,16 @@ describe("Telegram locales", () => {
     for (const dead of ["topics.official", "topics.social", "topics.studies", "topics.hobbies"]) {
       expect(enKeys).not.toContain(dead);
     }
-    expect(en["commands.new"]).toBe("New conversation");
+    expect(en["commands.start"]).toBe("👋 Welcome message");
+    expect(en["commands.how"]).toBe("💬 How to say something");
+    expect(en["commands.new"]).toBe("🔄 New conversation");
+    expect(en["commands.settings"]).toBe("⚙️ Open settings");
+    expect(en["commands.help"]).toBe("❓ Show available commands");
     expect(en["settings.new_conversation"]).toBe("New conversation");
+    expect(en["phrase.more_like_this"]).toBe("👍 More like this");
+    expect(en["phrase.not_for_me"]).toBe("👎 Not for me");
     expect(en["help.text"]).toContain("/new");
+    expect(en["help.text"]).toContain("/how");
     expect(en["help.text"]).not.toContain("/reset");
     expect(sl["commands.new"]).not.toBe(en["commands.new"]);
     expect(ru["commands.new"]).not.toBe(en["commands.new"]);

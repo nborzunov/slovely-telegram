@@ -67,7 +67,7 @@ export function formatDailyPhrase(delivery: {
     ru: "Пример:",
   };
   const lines = [
-    `🌟 <b>${headings[uiLang] ?? headings.en}</b> 🌟`,
+    `📅 <b>${headings[uiLang] ?? headings.en}</b>`,
     "",
     `<i>${escapeHtml(phraseText)}</i>`,
   ];
