@@ -22,7 +22,7 @@ import { RestClientError, type RestClient } from "./rest-client.js";
 import type { SettingsService } from "./settings-service.js";
 import type { Translator } from "./translator.js";
 
-type Dependencies = {
+export type Dependencies = {
   rest: RestClient;
   settings: SettingsService;
   translator: Translator;
