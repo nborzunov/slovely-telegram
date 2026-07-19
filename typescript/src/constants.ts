@@ -13,7 +13,7 @@ export const PRACTICE_TOPICS = [
   "health",
 ] as const;
 export const TOPICS = PRACTICE_TOPICS;
-export const UI_LANGUAGES = ["en", "ru"] as const;
+export const UI_LANGUAGES = ["en", "sl", "ru"] as const;
 
 export type Level = (typeof LEVELS)[number];
 export type CorrectionMode = (typeof CORRECTION_MODES)[number];
@@ -25,6 +25,7 @@ export type Topic = (typeof TOPICS)[number];
 export const MAX_VOICE_DURATION_SECONDS = 60;
 export const CUSTOM_TOPIC_MAX_LENGTH = 200;
 export const PENDING_AWAITING_CUSTOM_TOPIC = "awaiting_custom_topic";
+export const PENDING_AWAITING_HOW_TO_SAY = "awaiting_how_to_say";
 
 export function defaultCorrectionMode(level: Level): CorrectionMode {
   return level === "beginner" || level === "intermediate" ? "comprehensive" : "critical";

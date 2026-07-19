@@ -1,7 +1,11 @@
 import { Bot, GrammyError, HttpError, InlineKeyboard, InputFile, type Context } from "grammy";
 
 import { notifyAdmins } from "./admin-notify.js";
-import { MAX_VOICE_DURATION_SECONDS, PENDING_AWAITING_CUSTOM_TOPIC } from "./constants.js";
+import {
+  MAX_VOICE_DURATION_SECONDS,
+  PENDING_AWAITING_CUSTOM_TOPIC,
+  PENDING_AWAITING_HOW_TO_SAY,
+} from "./constants.js";
 import { formatUserMessage } from "./formatters.js";
 import {
   advancedSettingsKeyboard,
@@ -115,7 +119,7 @@ function paywallPayload(body: unknown): { message: string; checkoutUrl: string |
 async function replyWithPaywall(
   context: Context,
   body: unknown,
-  messageId?: number,
+  options: { translator: Translator; uiLang: string; messageId?: number },
 ): Promise<void> {
   const payload = paywallPayload(body);
   const detail =
@@ -125,16 +129,79 @@ async function replyWithPaywall(
       ? (body as { detail: string }).detail
       : "Payment required";
   const message = payload?.message ?? detail;
+  const buttonLabel = options.translator.t(options.uiLang, "paywall.subscribe_button");
   const keyboard = payload?.checkoutUrl
-    ? new InlineKeyboard().url("Subscribe", payload.checkoutUrl)
+    ? new InlineKeyboard().url(buttonLabel, payload.checkoutUrl)
     : undefined;
-  if (messageId !== undefined) {
-    await context.api.editMessageText(context.chat?.id ?? 0, messageId, message, {
+  if (options.messageId !== undefined) {
+    await context.api.editMessageText(context.chat?.id ?? 0, options.messageId, message, {
       ...(keyboard ? { reply_markup: keyboard } : {}),
     });
     return;
   }
   await context.reply(message, ...(keyboard ? [{ reply_markup: keyboard }] : []));
+}
+
+async function sendHowToSay(
+  context: Context,
+  rest: RestClient,
+  translator: Translator,
+  prefs: UserSettings,
+  userId: number,
+  query: string,
+): Promise<void> {
+  try {
+    const response = await rest.howToSay(userId, query);
+    await context.reply(response.card_html, { parse_mode: "HTML" });
+  } catch (error) {
+    if (error instanceof RestClientError && error.status === 403) {
+      await replyWithPaywall(context, error.body, {
+        translator,
+        uiLang: prefs.ui_lang,
+      });
+      return;
+    }
+    throw error;
+  }
+}
+
+async function startConversationReset(
+  context: Context,
+  rest: RestClient,
+  translator: Translator,
+  mode: "reply" | "edit" = "reply",
+): Promise<void> {
+  const userId = await authorize(context, rest);
+  if (userId === null) return;
+  const prefs = await rest.resetConversation(userId);
+  const text = translator.t(prefs.ui_lang, "reset.done");
+  const replyMarkup = practiceTopicKeyboard(translator, prefs.ui_lang);
+  if (mode === "edit") {
+    await context.editMessageText(text, { reply_markup: replyMarkup });
+    return;
+  }
+  await context.reply(text, { reply_markup: replyMarkup });
+}
+
+async function sendTopicOpener(
+  context: Context,
+  rest: RestClient,
+  translator: Translator,
+  prefs: UserSettings,
+): Promise<void> {
+  try {
+    const opener = await rest.generateOpener(prefs.user_id);
+    await sendPracticeReply(context, rest, translator, prefs, opener);
+  } catch (error) {
+    if (error instanceof RestClientError && error.status === 403) {
+      await replyWithPaywall(context, error.body, {
+        translator,
+        uiLang: prefs.ui_lang,
+      });
+      return;
+    }
+    throw error;
+  }
 }
 
 async function current(
@@ -224,6 +291,19 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     });
   });
 
+  bot.command("how", async (context) => {
+    const result = await current(context, dependencies);
+    if (!result) return;
+    const [userId, prefs] = result;
+    const query = typeof context.match === "string" ? context.match.trim() : "";
+    if (!query) {
+      await settings.beginHowToSay(userId);
+      await context.reply(translator.t(prefs.ui_lang, "how.prompt"));
+      return;
+    }
+    await sendHowToSay(context, rest, translator, prefs, userId, query);
+  });
+
   bot.callbackQuery("topic_custom", async (context) => {
     const userId = await authorize(context, rest);
     if (userId === null) return;
@@ -233,7 +313,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
   });
 
   bot.callbackQuery(
-    /^settings:(language|level|pronouns|advanced|reply_mode|voice_speed|explanations)$/,
+    /^settings:(language|level|pronouns|advanced|reply_mode|voice_speed|explanations|new_conversation)$/,
     async (context) => {
       const userId = await authorize(context, rest);
       if (userId === null) return;
@@ -257,6 +337,9 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
           await context.editMessageText(translator.t(prefs.ui_lang, "pronouns.choose"), {
             reply_markup: pronounsKeyboard(translator, prefs.ui_lang),
           });
+          return;
+        case "new_conversation":
+          await startConversationReset(context, rest, translator, "edit");
           return;
         case "advanced":
           await recordAnalyticsEvent(rest, "bot.settings.advanced.opened", userId);
@@ -320,13 +403,8 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const prefs = await settings.setTopic(userId, context.match[1] ?? "");
     await context.answerCallbackQuery();
     await recordAnalyticsEvent(rest, "bot.topic.selected", userId);
-    await context.editMessageText(
-      translator.t(prefs.ui_lang, "settings.topic_set", {
-        topic: translator.t(prefs.ui_lang, `topics.${prefs.topic}`),
-      }),
-    );
-    const opener = await rest.generateOpener(userId);
-    await sendPracticeReply(context, rest, translator, prefs, opener);
+    await context.editMessageReplyMarkup({ reply_markup: new InlineKeyboard() });
+    await sendTopicOpener(context, rest, translator, prefs);
   });
 
   bot.callbackQuery(/^reply_mode:(.+)$/, async (context) => {
@@ -404,6 +482,18 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const generalUserId = await authorize(context, rest);
     if (generalUserId === null) return;
     const initial = await settings.get(generalUserId);
+    if (initial.pending_action === PENDING_AWAITING_HOW_TO_SAY) {
+      await settings.clearPendingAction(generalUserId);
+      await sendHowToSay(
+        context,
+        rest,
+        translator,
+        initial,
+        generalUserId,
+        context.message.text,
+      );
+      return;
+    }
     if (initial.pending_action === PENDING_AWAITING_CUSTOM_TOPIC) {
       try {
         const prefs = await settings.setCustomTopic(generalUserId, context.message.text);
@@ -412,8 +502,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
             topic: prefs.session_topic_text ?? "",
           }),
         );
-        const opener = await rest.generateOpener(generalUserId);
-        await sendPracticeReply(context, rest, translator, prefs, opener);
+        await sendTopicOpener(context, rest, translator, prefs);
       } catch (error) {
         if (error instanceof RestClientError && error.status === 400) {
           await context.reply(translator.t(initial.ui_lang, customTopicRejectionKey(error.body)), {
@@ -448,7 +537,11 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
       if (error instanceof RestClientError && error.status === 403) {
-        await replyWithPaywall(context, error.body, transcriptMessage.message_id);
+        await replyWithPaywall(context, error.body, {
+          translator,
+          uiLang: prefs.ui_lang,
+          messageId: transcriptMessage.message_id,
+        });
         return;
       }
       throw error;
@@ -504,7 +597,11 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
       if (error instanceof RestClientError && error.status === 403) {
-        await replyWithPaywall(context, error.body, transcriptMessage.message_id);
+        await replyWithPaywall(context, error.body, {
+          translator,
+          uiLang: prefs.ui_lang,
+          messageId: transcriptMessage.message_id,
+        });
         return;
       }
       throw error;
@@ -536,16 +633,31 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     }
   });
 
-  bot.callbackQuery(/^phrase(?:_feedback)?:(\d+):(useful|not_useful)$/, async (context) => {
+  bot.callbackQuery(/^phrase(?:_feedback)?:(\d+):(more_like_this|not_for_me)$/, async (context) => {
+    const userId = await authorize(context, rest);
+    if (userId === null) return;
+    const prefs = await settings.get(userId);
     await rest.sendPhraseFeedback(
+      userId,
       Number(context.match[1]),
-      context.match[2] as "useful" | "not_useful",
+      context.match[2] as "more_like_this" | "not_for_me",
     );
-    await context.answerCallbackQuery({ text: translator.t("en", "phrase.feedback_thanks") });
-    const original = context.callbackQuery.message?.text ?? "";
-    const choice = context.match[2] === "useful" ? "Useful" : "Not useful";
-    if (original)
-      await context.editMessageText(`${original}\n\nThanks for the feedback! (${choice})`);
+    await context.answerCallbackQuery();
+    const labels =
+      context.match[2] === "more_like_this"
+        ? {
+            more: translator.t(prefs.ui_lang, "phrase.more_like_this_selected"),
+            notForMe: translator.t(prefs.ui_lang, "phrase.not_for_me"),
+          }
+        : {
+            more: translator.t(prefs.ui_lang, "phrase.more_like_this"),
+            notForMe: translator.t(prefs.ui_lang, "phrase.not_for_me_selected"),
+          };
+    await context.editMessageReplyMarkup({
+      reply_markup: new InlineKeyboard()
+        .text(labels.more, `phrase_feedback:${context.match[1]}:more_like_this`)
+        .text(labels.notForMe, `phrase_feedback:${context.match[1]}:not_for_me`),
+    });
   });
 
   bot.callbackQuery(/^show_text:(\d+)$/, async (context) => {

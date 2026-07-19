@@ -426,16 +426,18 @@ describe("Telegram bot", () => {
     });
   });
 
-  it("shows paywall with subscribe button when quota is exceeded", async () => {
+  it("shows paywall with Continue with Premium button when quota is exceeded", async () => {
     const { RestClientError } = await import("../src/rest-client.js");
     const rest = {
       telegramServiceUpsert: vi.fn().mockResolvedValue(99),
       checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
       processMessage: vi.fn().mockRejectedValue(
         new RestClientError("REST request failed with 403", 403, {
-          detail: "You've used all 10 free practice messages.",
+          detail:
+            "✨ Continue with Premium\n\nYou've used all 10 free practice turns. Subscribe to keep chatting with Slovely.",
           paywall: {
-            message: "You've used all 10 free practice messages.",
+            message:
+              "✨ Continue with Premium\n\nYou've used all 10 free practice turns. Subscribe to keep chatting with Slovely.",
             checkout_url: "https://checkout.stripe.com/test",
           },
         }),
@@ -450,6 +452,7 @@ describe("Telegram bot", () => {
         ({
           "correction.mistakes": "Mistakes",
           "voice.show_text": "Text",
+          "paywall.subscribe_button": "Continue with Premium",
         })[key] ?? key,
     } as unknown as Translator;
     const bot = createBot("123:token", { rest, settings: settingsService, translator });
@@ -476,11 +479,82 @@ describe("Telegram bot", () => {
 
     expect(calls.find(({ method }) => method === "editMessageText")?.payload).toMatchObject({
       message_id: 10,
-      text: "You've used all 10 free practice messages.",
+      text: "✨ Continue with Premium\n\nYou've used all 10 free practice turns. Subscribe to keep chatting with Slovely.",
       reply_markup: {
-        inline_keyboard: [[{ text: "Subscribe", url: "https://checkout.stripe.com/test" }]],
+        inline_keyboard: [
+          [{ text: "Continue with Premium", url: "https://checkout.stripe.com/test" }],
+        ],
       },
     });
     expect(calls.some(({ method }) => method === "sendVoice")).toBe(false);
+  });
+
+  it("shows the Premium card instead of an opener when practice is unavailable", async () => {
+    const { RestClientError } = await import("../src/rest-client.js");
+    const rest = {
+      telegramServiceUpsert: vi.fn().mockResolvedValue(99),
+      checkAccess: vi.fn().mockResolvedValue({ allowed: true }),
+      createAnalyticsEvent: vi.fn().mockResolvedValue(undefined),
+      generateOpener: vi.fn().mockRejectedValue(
+        new RestClientError("REST request failed with 403", 403, {
+          detail:
+            "✨ Continue with Premium\n\nYou've used all 10 free practice turns. Subscribe to keep chatting with Slovely.",
+          paywall: {
+            message:
+              "✨ Continue with Premium\n\nYou've used all 10 free practice turns. Subscribe to keep chatting with Slovely.",
+            checkout_url: "https://checkout.stripe.com/test",
+          },
+        }),
+      ),
+    } as unknown as RestClient;
+    const settingsService = {
+      setTopic: vi.fn().mockResolvedValue({ ...settings, topic: "food" }),
+    } as unknown as SettingsService;
+    const translator = {
+      t: (_language: string, key: string, parameters: Record<string, string> = {}) =>
+        (
+          ({
+            "settings.topic_set": `Topic set to ${parameters.topic ?? ""}.`,
+            "topics.food": "Food & cafes",
+            "paywall.subscribe_button": "Continue with Premium",
+          }) as Record<string, string>
+        )[key] ?? key,
+    } as unknown as Translator;
+    const bot = createBot("123:token", { rest, settings: settingsService, translator });
+    bot.botInfo = { id: 123, is_bot: true, first_name: "Slovely", username: "slovely_bot" };
+    const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+    bot.api.config.use((_previous, method, payload) => {
+      calls.push({ method, payload });
+      return Promise.resolve({
+        ok: true,
+        result: { message_id: 10, date: 1, chat: { id: 99, type: "private" } },
+      });
+    });
+
+    await bot.handleUpdate({
+      update_id: 4,
+      callback_query: {
+        id: "cb-1",
+        from: { id: 99, is_bot: false, first_name: "Nina" },
+        chat_instance: "1",
+        data: "topic:food",
+        message: {
+          message_id: 5,
+          date: 1,
+          chat: { id: 99, type: "private" },
+          text: "Choose a topic",
+        },
+      },
+    });
+
+    expect(rest.generateOpener).toHaveBeenCalledWith(99);
+    expect(calls.find(({ method }) => method === "sendMessage")?.payload).toMatchObject({
+      text: "✨ Continue with Premium\n\nYou've used all 10 free practice turns. Subscribe to keep chatting with Slovely.",
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "Continue with Premium", url: "https://checkout.stripe.com/test" }],
+        ],
+      },
+    });
   });
 });
