@@ -20,6 +20,10 @@ import {
 import type { MessageResponse, UserSettings } from "./models.js";
 import { RestClientError, type RestClient } from "./rest-client.js";
 import type { SettingsService } from "./settings-service.js";
+import {
+  createTelegramCdnFileStore,
+  type TelegramFileStore,
+} from "./telegram-file-store.js";
 import type { Translator } from "./translator.js";
 
 export type Dependencies = {
@@ -27,6 +31,7 @@ export type Dependencies = {
   settings: SettingsService;
   translator: Translator;
   adminIds?: ReadonlySet<number>;
+  files?: TelegramFileStore;
 };
 
 async function sendPracticeReply(
@@ -257,6 +262,7 @@ function customTopicRejectionKey(body: unknown): "topics.custom_empty" | "topics
 }
 
 export function createBot(token: string, dependencies: Dependencies): Bot {
+  const files = dependencies.files ?? createTelegramCdnFileStore();
   const bot = new Bot(token);
   const { rest, settings, translator } = dependencies;
 
@@ -499,7 +505,11 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     );
   });
 
-  bot.on("message:text", async (context) => {
+  bot.on("message:text", async (context, next) => {
+    const leadingCommand = context.message.entities?.some(
+      (entity) => entity.type === "bot_command" && entity.offset === 0,
+    );
+    if (leadingCommand) return next();
     const generalUserId = await authorize(context, rest);
     if (generalUserId === null) return;
     const initial = await settings.get(generalUserId);
@@ -582,17 +592,12 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const transcriptMessage = await context.reply("…");
     const file = await context.api.getFile(context.message.voice.file_id);
     if (!file.file_path) throw new Error("Telegram voice file path is unavailable");
-    const download = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`);
-    if (!download.ok) throw new Error(`Telegram voice download failed with ${download.status}`);
-    const transcript = await rest.transcribeVoice(
-      userId,
-      new Uint8Array(await download.arrayBuffer()),
-      {
-        chatId: context.chat.id,
-        messageId: context.message.message_id,
-        voiceFileId: context.message.voice.file_id,
-      },
-    );
+    const audio = await files.download(token, file.file_path);
+    const transcript = await rest.transcribeVoice(userId, audio, {
+      chatId: context.chat.id,
+      messageId: context.message.message_id,
+      voiceFileId: context.message.voice.file_id,
+    });
     try {
       await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
       const response = await rest.processMessage(
