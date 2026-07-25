@@ -67,6 +67,7 @@
   "error.unsupported_explanation_language": "That explanation language isn't supported. Available: {languages}",
   "feature.unavailable": "This option isn't available right now.",
   "error.llm_failed": "Sorry, I couldn't process that right now. Please try again.",
+  "error.practice_in_progress": "I'm still working on your previous message. I'll be ready in a moment.",
   "error.stt_failed": "Sorry, I couldn't transcribe that voice message. Please try again or send text.",
   "error.stt_empty": "I couldn't hear any speech in that message. Please try again.",
   "error.voice_too_long": "Voice notes must be 1 minute or shorter. Please send a shorter message or type instead.",

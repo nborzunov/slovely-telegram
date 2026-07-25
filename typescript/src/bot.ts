@@ -153,6 +153,42 @@ async function replyWithPaywall(
   await context.reply(message, ...(keyboard ? [{ reply_markup: keyboard }] : []));
 }
 
+async function replyWithPracticeFailure(
+  context: Context,
+  options: {
+    translator: Translator;
+    uiLang: string;
+    messageId?: number;
+    key:
+      | "error.llm_failed"
+      | "error.practice_in_progress"
+      | "error.stt_failed"
+      | "error.stt_empty";
+  },
+): Promise<void> {
+  const message = options.translator.t(options.uiLang, options.key);
+  if (options.messageId !== undefined) {
+    await context.api.editMessageText(context.chat?.id ?? 0, options.messageId, message);
+    return;
+  }
+  await context.reply(message);
+}
+
+function formatBotError(error: unknown): string {
+  if (error instanceof RestClientError) {
+    const detail =
+      typeof error.body === "object" &&
+      error.body !== null &&
+      typeof (error.body as { detail?: unknown }).detail === "string"
+        ? (error.body as { detail: string }).detail
+        : error.message;
+    return `REST error ${error.status}: ${detail}`;
+  }
+  if (error instanceof GrammyError) return `Telegram API error: ${error.description}`;
+  if (error instanceof HttpError) return `Telegram transport error: ${String(error.error)}`;
+  return error instanceof Error ? `Bot error: ${error.message}` : `Bot error: ${String(error)}`;
+}
+
 async function sendHowToSay(
   context: Context,
   rest: RestClient,
@@ -169,6 +205,14 @@ async function sendHowToSay(
       await replyWithPaywall(context, error.body, {
         translator,
         uiLang: prefs.ui_lang,
+      });
+      return;
+    }
+    if (error instanceof RestClientError) {
+      await replyWithPracticeFailure(context, {
+        translator,
+        uiLang: prefs.ui_lang,
+        key: "error.llm_failed",
       });
       return;
     }
@@ -224,6 +268,14 @@ async function sendTopicOpener(
       });
       return;
     }
+    if (error instanceof RestClientError) {
+      await replyWithPracticeFailure(context, {
+        translator,
+        uiLang: prefs.ui_lang,
+        key: "error.llm_failed",
+      });
+      return;
+    }
     throw error;
   }
 }
@@ -264,6 +316,7 @@ function customTopicRejectionKey(body: unknown): "topics.custom_empty" | "topics
 export function createBot(token: string, dependencies: Dependencies): Bot {
   const files = dependencies.files ?? createTelegramCdnFileStore();
   const bot = new Bot(token);
+  const activePracticeUsers = new Set<number>();
   const { rest, settings, translator } = dependencies;
 
   bot.command("start", async (context) => {
@@ -541,6 +594,21 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
           });
           return;
         }
+        if (error instanceof RestClientError && error.status === 403) {
+          await replyWithPaywall(context, error.body, {
+            translator,
+            uiLang: initial.ui_lang,
+          });
+          return;
+        }
+        if (error instanceof RestClientError) {
+          await replyWithPracticeFailure(context, {
+            translator,
+            uiLang: initial.ui_lang,
+            key: "error.llm_failed",
+          });
+          return;
+        }
         throw error;
       }
       return;
@@ -548,6 +616,11 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const userId = await authorize(context, rest, true);
     if (userId === null) return;
     const prefs = await settings.get(userId);
+    if (activePracticeUsers.has(userId)) {
+      await context.reply(translator.t(prefs.ui_lang, "error.practice_in_progress"));
+      return;
+    }
+    activePracticeUsers.add(userId);
     const transcriptMessage = await context.reply("…");
     try {
       await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
@@ -576,7 +649,27 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         });
         return;
       }
+      if (error instanceof RestClientError && error.status === 409) {
+        await replyWithPracticeFailure(context, {
+          translator,
+          uiLang: prefs.ui_lang,
+          messageId: transcriptMessage.message_id,
+          key: "error.practice_in_progress",
+        });
+        return;
+      }
+      if (error instanceof RestClientError) {
+        await replyWithPracticeFailure(context, {
+          translator,
+          uiLang: prefs.ui_lang,
+          messageId: transcriptMessage.message_id,
+          key: "error.llm_failed",
+        });
+        return;
+      }
       throw error;
+    } finally {
+      activePracticeUsers.delete(userId);
     }
   });
 
@@ -588,17 +681,45 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
       await context.reply(translator.t(prefs.ui_lang, "error.voice_too_long"));
       return;
     }
+    if (activePracticeUsers.has(userId) || (await rest.isPracticeActive(userId))) {
+      await context.reply(translator.t(prefs.ui_lang, "error.practice_in_progress"));
+      return;
+    }
+    activePracticeUsers.add(userId);
     await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
     const transcriptMessage = await context.reply("…");
-    const file = await context.api.getFile(context.message.voice.file_id);
-    if (!file.file_path) throw new Error("Telegram voice file path is unavailable");
-    const audio = await files.download(token, file.file_path);
-    const transcript = await rest.transcribeVoice(userId, audio, {
-      chatId: context.chat.id,
-      messageId: context.message.message_id,
-      voiceFileId: context.message.voice.file_id,
-    });
     try {
+      const file = await context.api.getFile(context.message.voice.file_id);
+      if (!file.file_path) throw new Error("Telegram voice file path is unavailable");
+      const audio = await files.download(token, file.file_path);
+      let transcript;
+      try {
+        transcript = await rest.transcribeVoice(userId, audio, {
+          chatId: context.chat.id,
+          messageId: context.message.message_id,
+          voiceFileId: context.message.voice.file_id,
+        });
+      } catch (error) {
+        if (error instanceof RestClientError) {
+          await replyWithPracticeFailure(context, {
+            translator,
+            uiLang: prefs.ui_lang,
+            messageId: transcriptMessage.message_id,
+            key: "error.stt_failed",
+          });
+          return;
+        }
+        throw error;
+      }
+      if (!transcript.text.trim()) {
+        await replyWithPracticeFailure(context, {
+          translator,
+          uiLang: prefs.ui_lang,
+          messageId: transcriptMessage.message_id,
+          key: "error.stt_empty",
+        });
+        return;
+      }
       await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
       const response = await rest.processMessage(
         userId,
@@ -634,7 +755,27 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         });
         return;
       }
+      if (error instanceof RestClientError && error.status === 409) {
+        await replyWithPracticeFailure(context, {
+          translator,
+          uiLang: prefs.ui_lang,
+          messageId: transcriptMessage.message_id,
+          key: "error.practice_in_progress",
+        });
+        return;
+      }
+      if (error instanceof RestClientError) {
+        await replyWithPracticeFailure(context, {
+          translator,
+          uiLang: prefs.ui_lang,
+          messageId: transcriptMessage.message_id,
+          key: "error.llm_failed",
+        });
+        return;
+      }
       throw error;
+    } finally {
+      activePracticeUsers.delete(userId);
     }
   });
 
@@ -714,14 +855,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
   });
 
   bot.catch(({ error }) => {
-    const message =
-      error instanceof RestClientError
-        ? `REST error ${error.status}: ${JSON.stringify(error.body)}`
-        : error instanceof GrammyError
-          ? `Telegram API error: ${error.description}`
-          : error instanceof HttpError
-            ? `Telegram transport error: ${String(error.error)}`
-            : `Bot error: ${String(error)}`;
+    const message = formatBotError(error);
     process.stderr.write(`${message}\n`);
     void notifyAdmins(bot, dependencies.adminIds ?? new Set(), message);
   });

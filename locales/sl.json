@@ -67,6 +67,7 @@
   "error.unsupported_explanation_language": "Ta jezik razlag še ni podprt. Na voljo: {languages}",
   "feature.unavailable": "Ta možnost trenutno ni na voljo.",
   "error.llm_failed": "Žal tega zdaj nisem mogel obdelati. Poskusi znova.",
+  "error.practice_in_progress": "Še vedno obdelujem tvoje prejšnje sporočilo. Pripravljen bom čez trenutek.",
   "error.stt_failed": "Žal nisem mogel prepisati tega glasovnega sporočila. Poskusi znova ali pošlji besedilo.",
   "error.stt_empty": "V tem sporočilu nisem slišal govora. Poskusi znova.",
   "error.voice_too_long": "Glasovna sporočila morajo biti dolga največ 1 minuto. Pošlji krajše ali raje napiši.",

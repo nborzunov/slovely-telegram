@@ -109,6 +109,14 @@ export class RestClient {
     await this.dynamicRequest("GET", `/v1/users/${userId}/practice-eligibility`);
   }
 
+  async isPracticeActive(userId: number): Promise<boolean> {
+    const data = (await this.dynamicRequest(
+      "GET",
+      `/v1/users/${userId}/practice-admission`,
+    )) as { active?: unknown };
+    return data.active === true;
+  }
+
   async processMessage(
     userId: number,
     text: string,
