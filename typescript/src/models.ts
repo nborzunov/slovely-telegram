@@ -1,13 +1,6 @@
 import { z } from "zod";
 
-import {
-  CORRECTION_MODES,
-  LEVELS,
-  PRONOUNS,
-  REPLY_MODES,
-  TOPICS,
-  VOICE_SPEEDS,
-} from "./constants.js";
+import { LEVELS, PRONOUNS, REPLY_MODES, TOPICS, VOICE_SPEEDS } from "./constants.js";
 
 export const mistakeSchema = z.object({
   span: z.string(),
@@ -40,8 +33,6 @@ export const userSettingsSchema = z.object({
   user_id: z.number().int(),
   level: z.enum(LEVELS).default("intermediate"),
   topic: z.enum(TOPICS).default("everyday"),
-  corrections: z.enum(CORRECTION_MODES).nullable().default(null),
-  corrections_explicit: z.boolean().default(false),
   reply_mode: z.enum(REPLY_MODES).default("voice"),
   voice_speed: z.enum(VOICE_SPEEDS).default("normal"),
   ui_lang: z.string().default("en"),
@@ -92,10 +83,7 @@ export type AccessInfo = z.infer<typeof accessInfoSchema>;
 export const featureDecisionSchema = z.object({
   feature_key: z.string(),
   enabled: z.boolean(),
-  variant_key: z.string().nullable().optional(),
-  experiment_key: z.string().nullable().optional(),
-  assignment_id: z.number().int().nullable().optional(),
   reason: z.string(),
-  tracking_context: z.record(z.string(), z.unknown()).default({}),
+  bucket: z.number().int().optional(),
 });
 export type FeatureDecision = z.infer<typeof featureDecisionSchema>;

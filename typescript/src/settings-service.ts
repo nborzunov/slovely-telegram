@@ -1,12 +1,4 @@
-import {
-  CORRECTION_MODES,
-  LEVELS,
-  PRONOUNS,
-  REPLY_MODES,
-  TOPICS,
-  VOICE_SPEEDS,
-  type CorrectionMode,
-} from "./constants.js";
+import { LEVELS, PRONOUNS, REPLY_MODES, TOPICS, VOICE_SPEEDS } from "./constants.js";
 import type { UserSettings } from "./models.js";
 import type { RestClient } from "./rest-client.js";
 
@@ -22,12 +14,6 @@ export class SettingsService {
     return this.rest.getSettings(userId);
   }
 
-  effectiveCorrectionMode(settings: UserSettings): CorrectionMode {
-    void settings;
-    // Learner-facing correction strictness is removed; Slovely owns feedback density.
-    return "comprehensive";
-  }
-
   setLevel(userId: number, value: string): Promise<UserSettings> {
     const level = member(LEVELS, value, "level");
     return this.rest.patchSettings(userId, { level });
@@ -40,11 +26,6 @@ export class SettingsService {
       session_topic_text: null,
       awaiting_topic_change_opener: false,
     });
-  }
-
-  setCorrections(userId: number, value: string): Promise<UserSettings> {
-    const corrections = member(CORRECTION_MODES, value, "correction mode");
-    return this.rest.patchSettings(userId, { corrections, corrections_explicit: true });
   }
 
   setReplyMode(userId: number, value: string): Promise<UserSettings> {

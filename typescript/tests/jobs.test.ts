@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  deliverPendingOutreach,
-  formatDailyPhrase,
-  runOutreachDeliveryJob,
-} from "../src/jobs.js";
+import { deliverPendingOutreach, formatDailyPhrase, runOutreachDeliveryJob } from "../src/jobs.js";
 
 const translator = {
   t: (_language: string, key: string) =>

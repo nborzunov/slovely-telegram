@@ -110,17 +110,15 @@ export class RestClient {
   }
 
   async isPracticeActive(userId: number): Promise<boolean> {
-    const data = (await this.dynamicRequest(
-      "GET",
-      `/v1/users/${userId}/practice-admission`,
-    )) as { active?: unknown };
+    const data = (await this.dynamicRequest("GET", `/v1/users/${userId}/practice-admission`)) as {
+      active?: unknown;
+    };
     return data.active === true;
   }
 
   async processMessage(
     userId: number,
     text: string,
-    correctionMode: string,
     options: { inputSource?: "text" | "voice"; sttMs?: number; requestId?: string } = {},
   ): Promise<MessageResponse> {
     const query = new URLSearchParams({ user_id: String(userId) });
@@ -128,7 +126,6 @@ export class RestClient {
       query,
       body: {
         text,
-        correction_mode: correctionMode,
         input_source: options.inputSource ?? "text",
         stt_ms: options.sttMs ?? null,
         record_usage: true,
@@ -338,18 +335,6 @@ export class RestClient {
         query: new URLSearchParams({ user_id: String(userId) }),
       }),
     );
-  }
-
-  async recordFeatureExposure(
-    userId: number,
-    featureKey: string,
-    surface: string,
-    metadata: Record<string, unknown> = {},
-  ): Promise<FeatureDecision> {
-    const data = (await this.dynamicRequest("POST", `/v1/features/${featureKey}/exposures`, {
-      body: { user_id: userId, surface, metadata },
-    })) as { decision: unknown };
-    return featureDecisionSchema.parse(data.decision);
   }
 
   async createAnalyticsEvent(eventName: string, userId?: number): Promise<number> {

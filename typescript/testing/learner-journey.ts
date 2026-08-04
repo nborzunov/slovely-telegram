@@ -38,10 +38,11 @@ export function e2eRestConfig(): { restUrl: string; token: string } {
     process.env.REST_URL ??
     "http://127.0.0.1:8080"
   ).replace(/\/$/, "");
-  const token =
-    process.env.TELEGRAM_REST_API_TOKEN ?? process.env.SLOVELY_REST_API_TOKEN ?? "";
+  const token = process.env.TELEGRAM_REST_API_TOKEN ?? process.env.SLOVELY_REST_API_TOKEN ?? "";
   if (!token) {
-    throw new Error("TELEGRAM_REST_API_TOKEN or SLOVELY_REST_API_TOKEN is required for Telegram E2E");
+    throw new Error(
+      "TELEGRAM_REST_API_TOKEN or SLOVELY_REST_API_TOKEN is required for Telegram E2E",
+    );
   }
   return { restUrl, token };
 }

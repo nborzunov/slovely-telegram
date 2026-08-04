@@ -50,7 +50,9 @@ describe("Telegram learner journeys (live REST)", () => {
     expect(journey.user.replies.length).toBeGreaterThan(before);
     expect(journey.user.replies.lastOrThrow().text).toMatch(/back|again|hi|hello|welcome/i);
     expect(
-      journey.user.replies.lastOrThrow().buttons.some((b) => b.callbackData?.startsWith("ui_lang:")),
+      journey.user.replies
+        .lastOrThrow()
+        .buttons.some((b) => b.callbackData?.startsWith("ui_lang:")),
     ).toBe(false);
   }, 120_000);
 
@@ -261,7 +263,9 @@ describe("Telegram learner journeys (live REST)", () => {
     await journey.chats.idle();
     const unknown = journey.chats.outgoing.requests.slice(beforeOutgoing).find((request) => {
       if (request.method !== "sendMessage") return false;
-      return /help|unknown|command/i.test(String((request.payload as { text?: string }).text ?? ""));
+      return /help|unknown|command/i.test(
+        String((request.payload as { text?: string }).text ?? ""),
+      );
     });
     expect(unknown).toBeTruthy();
   }, 120_000);

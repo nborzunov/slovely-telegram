@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  createFixtureFileStore,
-  createTelegramCdnFileStore,
-} from "../src/telegram-file-store.js";
+import { createFixtureFileStore, createTelegramCdnFileStore } from "../src/telegram-file-store.js";
 
 describe("TelegramFileStore", () => {
   it("fixture adapter returns the provided bytes", async () => {

@@ -95,7 +95,10 @@ function phraseFeedbackKeyboard(
   phraseId: number,
 ): InlineKeyboard {
   return new InlineKeyboard()
-    .text(translator.t(uiLang, "phrase.more_like_this"), `phrase_feedback:${phraseId}:more_like_this`)
+    .text(
+      translator.t(uiLang, "phrase.more_like_this"),
+      `phrase_feedback:${phraseId}:more_like_this`,
+    )
     .text(translator.t(uiLang, "phrase.not_for_me"), `phrase_feedback:${phraseId}:not_for_me`);
 }
 
@@ -104,10 +107,7 @@ function premiumSubscribeKeyboard(
   uiLang: string,
   checkoutUrl: string,
 ): InlineKeyboard {
-  return new InlineKeyboard().url(
-    translator.t(uiLang, "paywall.subscribe_button"),
-    checkoutUrl,
-  );
+  return new InlineKeyboard().url(translator.t(uiLang, "paywall.subscribe_button"), checkoutUrl);
 }
 
 function keyboardForBubble(
@@ -118,7 +118,11 @@ function keyboardForBubble(
   if (bubble.kind === "phrase" && typeof bubble.phrase_id === "number") {
     return phraseFeedbackKeyboard(translator, uiLang, bubble.phrase_id);
   }
-  if (bubble.kind === "premium_card" && typeof bubble.checkout_url === "string" && bubble.checkout_url) {
+  if (
+    bubble.kind === "premium_card" &&
+    typeof bubble.checkout_url === "string" &&
+    bubble.checkout_url
+  ) {
     return premiumSubscribeKeyboard(translator, uiLang, bubble.checkout_url);
   }
   return undefined;

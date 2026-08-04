@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  botCommandMenu,
-  syncBotCommandMenus,
-  VISIBLE_BOT_COMMANDS,
-} from "../src/commands.js";
+import { botCommandMenu, syncBotCommandMenus, VISIBLE_BOT_COMMANDS } from "../src/commands.js";
 import type { Translator } from "../src/translator.js";
 
 describe("Telegram command menu", () => {
@@ -42,10 +38,7 @@ describe("Telegram command menu", () => {
       t: (language: string, key: string) => `${language}:${key}`,
     } as unknown as Translator;
 
-    await syncBotCommandMenus(
-      { api: { deleteMyCommands, setMyCommands } } as never,
-      translator,
-    );
+    await syncBotCommandMenus({ api: { deleteMyCommands, setMyCommands } } as never, translator);
 
     // 2 scopes × (1 default delete + 3 language deletes) = 8 deletes
     expect(deleteMyCommands).toHaveBeenCalledTimes(8);
@@ -54,8 +47,8 @@ describe("Telegram command menu", () => {
     expect(setMyCommands.mock.calls[0]?.[0]).toEqual(
       expect.arrayContaining([expect.objectContaining({ command: "how" })]),
     );
-    expect(setMyCommands.mock.calls.some((call) => call[1]?.scope?.type === "all_private_chats")).toBe(
-      true,
-    );
+    expect(
+      setMyCommands.mock.calls.some((call) => call[1]?.scope?.type === "all_private_chats"),
+    ).toBe(true);
   });
 });

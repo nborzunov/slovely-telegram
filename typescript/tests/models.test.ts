@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultCorrectionMode, voiceSpeedValue } from "../src/constants.js";
+import { voiceSpeedValue } from "../src/constants.js";
 import { userSettingsSchema } from "../src/models.js";
 
 describe("Telegram domain models", () => {
@@ -10,9 +10,7 @@ describe("Telegram domain models", () => {
     expect(settings.reply_mode).toBe("voice");
   });
 
-  it("keeps level correction defaults and voice multipliers", () => {
-    expect(defaultCorrectionMode("beginner")).toBe("comprehensive");
-    expect(defaultCorrectionMode("advanced")).toBe("critical");
+  it("keeps voice multipliers", () => {
     expect(voiceSpeedValue("slow")).toBe(0.9);
     expect(voiceSpeedValue("normal")).toBe(1);
     expect(voiceSpeedValue("fast")).toBe(1.1);

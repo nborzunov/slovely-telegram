@@ -1,7 +1,6 @@
 import { InlineKeyboard } from "grammy";
 
 import {
-  CORRECTION_MODES,
   LEARNER_LEVELS,
   PRACTICE_TOPICS,
   PRONOUNS,
@@ -32,8 +31,6 @@ export const practiceTopicKeyboard = (t: Translator, lang: string) =>
   optionKeyboard(t, lang, "topics", PRACTICE_TOPICS, "topic")
     .row()
     .text(t.t(lang, "topics.custom"), "topic_custom");
-export const correctionsKeyboard = (t: Translator, lang: string) =>
-  optionKeyboard(t, lang, "corrections", CORRECTION_MODES);
 export const replyModeKeyboard = (t: Translator, lang: string) =>
   optionKeyboard(t, lang, "reply_mode", REPLY_MODES);
 export const voiceSpeedKeyboard = (t: Translator, lang: string) =>

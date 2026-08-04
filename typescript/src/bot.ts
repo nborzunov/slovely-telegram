@@ -20,10 +20,7 @@ import {
 import type { MessageResponse, UserSettings } from "./models.js";
 import { RestClientError, type RestClient } from "./rest-client.js";
 import type { SettingsService } from "./settings-service.js";
-import {
-  createTelegramCdnFileStore,
-  type TelegramFileStore,
-} from "./telegram-file-store.js";
+import { createTelegramCdnFileStore, type TelegramFileStore } from "./telegram-file-store.js";
 import type { Translator } from "./translator.js";
 
 export type Dependencies = {
@@ -159,11 +156,7 @@ async function replyWithPracticeFailure(
     translator: Translator;
     uiLang: string;
     messageId?: number;
-    key:
-      | "error.llm_failed"
-      | "error.practice_in_progress"
-      | "error.stt_failed"
-      | "error.stt_empty";
+    key: "error.llm_failed" | "error.practice_in_progress" | "error.stt_failed" | "error.stt_empty";
   },
 ): Promise<void> {
   const message = options.translator.t(options.uiLang, options.key);
@@ -341,9 +334,8 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     let text = translator.t(prefs.ui_lang, "help.text");
     try {
       const decision = await rest.evaluateFeature(userId, "help-copy-v2");
-      if (decision.enabled && decision.variant_key === "guided") {
+      if (decision.enabled) {
         text += `\n\n${translator.t(prefs.ui_lang, "help.v2.guided_tip")}`;
-        await rest.recordFeatureExposure(userId, "help-copy-v2", "bot.help", { variant: "guided" });
       }
     } catch (error) {
       if (!(error instanceof RestClientError)) throw error;
@@ -568,14 +560,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const initial = await settings.get(generalUserId);
     if (initial.pending_action === PENDING_AWAITING_HOW_TO_SAY) {
       await settings.clearPendingAction(generalUserId);
-      await sendHowToSay(
-        context,
-        rest,
-        translator,
-        initial,
-        generalUserId,
-        context.message.text,
-      );
+      await sendHowToSay(context, rest, translator, initial, generalUserId, context.message.text);
       return;
     }
     if (initial.pending_action === PENDING_AWAITING_CUSTOM_TOPIC) {
@@ -624,11 +609,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const transcriptMessage = await context.reply("…");
     try {
       await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
-      const response = await rest.processMessage(
-        userId,
-        context.message.text,
-        settings.effectiveCorrectionMode(prefs),
-      );
+      const response = await rest.processMessage(userId, context.message.text);
       await applyCorrection(
         context,
         translator,
@@ -721,12 +702,10 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         return;
       }
       await context.replyWithChatAction(prefs.reply_mode === "voice" ? "record_voice" : "typing");
-      const response = await rest.processMessage(
-        userId,
-        transcript.text,
-        settings.effectiveCorrectionMode(prefs),
-        { inputSource: "voice", sttMs: transcript.latencyMs },
-      );
+      const response = await rest.processMessage(userId, transcript.text, {
+        inputSource: "voice",
+        sttMs: transcript.latencyMs,
+      });
       await applyCorrection(
         context,
         translator,
