@@ -59,6 +59,13 @@ async function sendPracticeReply(
     await context.reply(text);
   }
 }
+export interface BotCacheEntry {
+  userText: string;
+  correction: Awaited<ReturnType<RestClient["processMessage"]>>["correction"];
+  source: "text" | "voice";
+  correctionDisplay: MessageResponse["correction_display"];
+}
+const recentCorrections = new Map<number, BotCacheEntry>();
 
 async function applyCorrection(
   context: Context,
@@ -69,6 +76,7 @@ async function applyCorrection(
   correction: Awaited<ReturnType<RestClient["processMessage"]>>["correction"],
   source: "text" | "voice",
   correctionDisplay: MessageResponse["correction_display"],
+  showDetails: boolean = true,
 ): Promise<void> {
   const formatted = formatUserMessage(
     userText,
@@ -84,14 +92,48 @@ async function applyCorrection(
       correctionUnavailableLabel: translator.t(prefs.ui_lang, "correction.unavailable"),
       correctionDisplay,
       showRepeatTip: correction?.show_repeat_tip ?? false,
+      showDetails,
     },
   );
   if (!formatted) {
     await context.api.deleteMessage(context.chat?.id ?? 0, messageId);
     return;
   }
+  
+  let keyboard = new InlineKeyboard();
+  const hasMistakes = (correction?.mistakes?.length ?? 0) > 0;
+  const hasFluencyTip = (correction?.fluency_tip ?? null) !== null;
+  
+  if (hasMistakes || hasFluencyTip) {
+    keyboard = keyboard.text(
+      showDetails ? "Hide mistakes" : "Show mistakes",
+      `toggle_details:${messageId}:${showDetails ? "hide" : "show"}`
+    );
+  }
+  
+  if (source === "voice" && correctionDisplay !== "none") {
+    if (hasMistakes || hasFluencyTip) keyboard = keyboard.row();
+    keyboard = keyboard.text(
+      translator.t(prefs.ui_lang, "stt.report"),
+      `stt_report:${messageId}`,
+    );
+  }
+
   await context.api.editMessageText(context.chat?.id ?? 0, messageId, formatted.text, {
     parse_mode: "HTML",
+    ...(keyboard.inline_keyboard.length > 0 ? { reply_markup: keyboard } : {}),
+  });
+  
+  // Clean up cache to prevent memory leak (keep recent 1000)
+  if (recentCorrections.size > 1000) {
+    const firstKey = recentCorrections.keys().next().value;
+    if (firstKey !== undefined) recentCorrections.delete(firstKey);
+  }
+  recentCorrections.set(messageId, {
+    userText,
+    correction,
+    source,
+    correctionDisplay,
   });
 }
 
@@ -192,7 +234,13 @@ async function sendHowToSay(
 ): Promise<void> {
   try {
     const response = await rest.howToSay(userId, query);
-    await context.reply(response.card_html, { parse_mode: "HTML" });
+    const userMessageId = context.message?.message_id;
+    const gotItLabel = translator.t(prefs.ui_lang, "how.got_it") || "Got it"; // fallback if key is missing
+    const keyboard = new InlineKeyboard().text(
+      gotItLabel,
+      userMessageId ? `how_got_it:${userMessageId}` : "how_got_it:0"
+    );
+    await context.reply(response.card_html, { parse_mode: "HTML", reply_markup: keyboard });
   } catch (error) {
     if (error instanceof RestClientError && error.status === 403) {
       await replyWithPaywall(context, error.body, {
@@ -620,6 +668,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         "text",
         response.correction_display,
       );
+      await new Promise(resolve => setTimeout(resolve, 2000));
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
       if (error instanceof RestClientError && error.status === 403) {
@@ -716,14 +765,7 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
         "voice",
         response.correction_display,
       );
-      if (response.correction_display !== "none") {
-        await context.api.editMessageReplyMarkup(context.chat.id, transcriptMessage.message_id, {
-          reply_markup: new InlineKeyboard().text(
-            translator.t(prefs.ui_lang, "stt.report"),
-            `stt_report:${transcriptMessage.message_id}`,
-          ),
-        });
-      }
+      await new Promise(resolve => setTimeout(resolve, 2000));
       await sendPracticeReply(context, rest, translator, prefs, response);
     } catch (error) {
       if (error instanceof RestClientError && error.status === 403) {
@@ -756,6 +798,42 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     } finally {
       activePracticeUsers.delete(userId);
     }
+  });
+  bot.callbackQuery(/^toggle_details:(\d+):(show|hide)$/, async (context) => {
+    const userId = await authorize(context, rest);
+    if (userId === null) return;
+    const messageId = Number(context.match[1]);
+    const action = context.match[2];
+    const entry = recentCorrections.get(messageId);
+    if (!entry) {
+      await context.answerCallbackQuery("Sorry, this message is too old to toggle.");
+      return;
+    }
+    const prefs = await settings.get(userId);
+    await applyCorrection(
+      context,
+      translator,
+      prefs,
+      messageId,
+      entry.userText,
+      entry.correction,
+      entry.source,
+      entry.correctionDisplay,
+      action === "show"
+    );
+    await context.answerCallbackQuery();
+  });
+  bot.callbackQuery(/^how_got_it:(\d+)$/, async (context) => {
+    const userMessageId = Number(context.match[1]);
+    try {
+      await context.deleteMessage();
+    } catch {}
+    if (userMessageId > 0) {
+      try {
+        await context.api.deleteMessage(context.chat?.id ?? 0, userMessageId);
+      } catch {}
+    }
+    await context.answerCallbackQuery();
   });
 
   bot.callbackQuery(/^stt_report:(\d+)$/, async (context) => {

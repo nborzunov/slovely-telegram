@@ -15,6 +15,7 @@ export type Mistake = z.infer<typeof mistakeSchema>;
 export const correctionSchema = z.object({
   original: z.string(),
   corrected: z.string(),
+  score: z.number().optional(),
   mistakes: z.array(mistakeSchema).default([]),
   fluency_tip: z
     .object({

@@ -40,6 +40,12 @@ export function highlightMistakes(original: string, mistakes: Mistake[]): string
   return parts.join("");
 }
 
+export function getScoreBadge(score?: number): string {
+  if (score === undefined) return "";
+  const emoji = score >= 10 ? "🟢" : score >= 8 ? "🟡" : "🔴";
+  return ` • ${score}/10 ${emoji}`;
+}
+
 export function formatUserMessage(
   text: string,
   correction: CorrectionResult | null,
@@ -54,12 +60,16 @@ export function formatUserMessage(
     correctionUnavailableLabel?: string;
     correctionDisplay?: MessageResponse["correction_display"];
     showRepeatTip?: boolean;
+    showDetails?: boolean;
   } = {},
 ): { text: string; html: boolean } | null {
   const source = options.source ?? "text";
   const display = options.correctionDisplay ?? "card";
+  const showDetails = options.showDetails ?? true;
 
   if (display === "none") return null;
+
+  const scoreBadge = getScoreBadge(correction?.score);
 
   const heading =
     source === "voice" || display === "transcription"
@@ -67,10 +77,10 @@ export function formatUserMessage(
       : (options.correctionLabel ?? "Correction");
 
   if (display === "unavailable") {
-    return {
-      text: `⚠️ <i>${escapeHtml(options.correctionUnavailableLabel ?? "Correction unavailable this time.")}</i>`,
-      html: true,
-    };
+    // We can just omit it entirely as user requested or show a subtle tag.
+    // The user said: "Replace intrusive warning text with a subtle tag at the end or hide it entirely".
+    // I will return null so it's hidden entirely.
+    return null;
   }
 
   if (display === "transcription") {
@@ -88,12 +98,25 @@ export function formatUserMessage(
   const fluencyTip = correction?.fluency_tip ?? null;
   const hasMistakes = mistakes.length > 0;
   const hasFluencyTip = fluencyTip !== null;
+
+  // The first block is the score + corrected text
+  const topBlock = [
+    `✍️ <b>${escapeHtml(heading)}</b>${scoreBadge}`,
+    "",
+    `<blockquote>${escapeHtml(correction?.corrected ?? text)}</blockquote>`,
+  ];
+
+  if (!showDetails) {
+    return {
+      text: topBlock.join("\n"),
+      html: true,
+    };
+  }
+
   if (!hasMistakes && !hasFluencyTip) {
     return {
       text: [
-        `📝 <b>${escapeHtml(heading)}</b>`,
-        "",
-        `<blockquote>${escapeHtml(text)}</blockquote>`,
+        ...topBlock,
         "",
         `✅ <b>${escapeHtml(options.wellDoneLabel ?? "Your message looks correct.")}</b>`,
       ].join("\n"),
@@ -124,15 +147,18 @@ export function formatUserMessage(
   const body = hasMistakes
     ? highlightMistakes(correction?.original ?? text, mistakes)
     : escapeHtml(correction?.original ?? text);
+  
   const showRepeatTip = options.showRepeatTip ?? correction?.show_repeat_tip ?? false;
   const repeatNudge =
     showRepeatTip && options.repeatNudgeLabel
       ? [`<i>${escapeHtml(options.repeatNudgeLabel)}</i>`]
       : [];
+  
   return {
     text: [
-      `✍️ <b>${escapeHtml(heading)}</b>`,
+      ...topBlock,
       "",
+      `<b>Original text mistakes:</b>`,
       `<blockquote>${body}</blockquote>`,
       "",
       ...details,
