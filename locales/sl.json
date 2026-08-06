@@ -11,6 +11,7 @@
   "commands.how": "Vprašaj, kako nekaj reči v slovenščini",
   "commands.new": "Nov pogovor in izbira teme",
   "how.prompt": "Kaj želiš reči v slovenščini? Pošlji to v enem sporočilu.",
+  "how.got_it": "Razumem",
   "commands.reset": "Nov pogovor",
   "onboarding.choose_level": "Kakšna je tvoja slovenščina?",
   "onboarding.choose_pronouns": "Kako naj te naslavljam? To mi pomaga pri pravilni slovenski slovnici — on, ona ali oni.",

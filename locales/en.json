@@ -11,6 +11,7 @@
   "commands.how": "Ask how to say something in Slovenian",
   "commands.new": "Fresh conversation and choose a topic",
   "how.prompt": "What do you want to say in Slovenian? Send it in one message.",
+  "how.got_it": "Got it",
   "commands.reset": "New conversation",
   "onboarding.choose_level": "How's your Slovenian so far?",
   "onboarding.choose_pronouns": "How should I refer to you? This helps me get Slovenian grammar right — he, she, or they.",

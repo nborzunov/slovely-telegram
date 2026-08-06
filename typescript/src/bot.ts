@@ -67,6 +67,12 @@ export interface BotCacheEntry {
 }
 const recentCorrections = new Map<number, BotCacheEntry>();
 
+interface PendingHowPrompts {
+  promptId: number;
+  commandId: number;
+}
+const pendingHowPromptIds = new Map<number, PendingHowPrompts>();
+
 async function applyCorrection(
   context: Context,
   translator: Translator,
@@ -415,7 +421,11 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const query = typeof context.match === "string" ? context.match.trim() : "";
     if (!query) {
       await settings.beginHowToSay(userId);
-      await context.reply(translator.t(prefs.ui_lang, "how.prompt"));
+      const promptMsg = await context.reply(translator.t(prefs.ui_lang, "how.prompt"));
+      pendingHowPromptIds.set(userId, {
+        promptId: promptMsg.message_id,
+        commandId: context.message?.message_id ?? 0,
+      });
       return;
     }
     await sendHowToSay(context, rest, translator, prefs, userId, query);
@@ -608,6 +618,16 @@ export function createBot(token: string, dependencies: Dependencies): Bot {
     const initial = await settings.get(generalUserId);
     if (initial.pending_action === PENDING_AWAITING_HOW_TO_SAY) {
       await settings.clearPendingAction(generalUserId);
+      const pending = pendingHowPromptIds.get(generalUserId);
+      pendingHowPromptIds.delete(generalUserId);
+      if (pending) {
+        try {
+          const toDelete = [pending.promptId, pending.commandId].filter((id) => id > 0);
+          if (toDelete.length > 0) {
+            await context.api.deleteMessages(context.chat?.id ?? 0, toDelete);
+          }
+        } catch {}
+      }
       await sendHowToSay(context, rest, translator, initial, generalUserId, context.message.text);
       return;
     }

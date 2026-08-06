@@ -138,7 +138,7 @@ export function formatUserMessage(
     ? [
         `<b>${escapeHtml(options.fluencyTipLabel ?? "Fluency tip")}</b>`,
         (() => {
-          const swap = `🔹 ${escapeHtml(fluencyTip.span)} → <b>${escapeHtml(fluencyTip.suggestion)}</b>`;
+          const swap = `💡 ${escapeHtml(fluencyTip.span)} → <b>${escapeHtml(fluencyTip.suggestion)}</b>`;
           if (!fluencyTip.explanation.trim()) return swap;
           return `${swap}\n<blockquote><i>${escapeHtml(fluencyTip.explanation)}</i></blockquote>`;
         })(),
