@@ -1,7 +1,7 @@
 import type { Bot } from "grammy";
 import type { BotCommandScope } from "@grammyjs/types";
 
-import type { Translator } from "./translator.js";
+import type { Translator } from "../application/translator.js";
 
 /** Visible Telegram command menu. `/reset` remains a working alias but is not listed. */
 export const VISIBLE_BOT_COMMANDS = ["start", "how", "new", "settings", "help"] as const;

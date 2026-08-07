@@ -1,4 +1,4 @@
-import type { components, paths } from "./generated/api.js";
+import type { components, paths } from "../generated/api.js";
 import {
   accessInfoSchema,
   featureDecisionSchema,
@@ -10,7 +10,7 @@ import {
   type HowToSayResponse,
   type MessageResponse,
   type UserSettings,
-} from "./models.js";
+} from "../core/models.js";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 type SettingsPatch = components["schemas"]["SettingsPatch"];

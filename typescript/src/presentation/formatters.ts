@@ -1,4 +1,4 @@
-import type { CorrectionResult, MessageResponse, Mistake } from "./models.js";
+import type { CorrectionResult, MessageResponse, Mistake } from "../core/models.js";
 
 export function escapeHtml(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

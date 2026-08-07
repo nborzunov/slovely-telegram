@@ -1,6 +1,6 @@
-import { LEVELS, PRONOUNS, REPLY_MODES, TOPICS, VOICE_SPEEDS } from "./constants.js";
-import type { UserSettings } from "./models.js";
-import type { RestClient } from "./rest-client.js";
+import { LEVELS, PRONOUNS, REPLY_MODES, TOPICS, VOICE_SPEEDS } from "../core/constants.js";
+import type { UserSettings } from "../core/models.js";
+import type { RestClient } from "../infrastructure/rest-client.js";
 
 function member<T extends readonly string[]>(values: T, value: string, label: string): T[number] {
   if (!values.includes(value)) throw new Error(`Invalid ${label}: ${value}`);

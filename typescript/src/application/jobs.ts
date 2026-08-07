@@ -1,7 +1,7 @@
 import { InlineKeyboard, type Bot } from "grammy";
 
-import { escapeHtml } from "./formatters.js";
-import type { RestClient } from "./rest-client.js";
+import { escapeHtml } from "../presentation/formatters.js";
+import type { RestClient } from "../infrastructure/rest-client.js";
 import type { Translator } from "./translator.js";
 
 export type OutreachBubble = {

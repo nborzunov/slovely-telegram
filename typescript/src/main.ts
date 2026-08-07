@@ -2,19 +2,19 @@ import { createServer } from "node:http";
 
 import { webhookCallback } from "grammy";
 
-import { createBot } from "./bot.js";
-import { syncBotCommandMenus } from "./commands.js";
-import { loadConfig } from "./config.js";
+import { createBot } from "./presentation/bot.js";
+import { syncBotCommandMenus } from "./presentation/commands.js";
+import { loadConfig } from "./infrastructure/config.js";
 
 try {
   process.loadEnvFile(".env.defaults");
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 }
-import { scheduleJobs } from "./jobs.js";
-import { RestClient } from "./rest-client.js";
-import { SettingsService } from "./settings-service.js";
-import { Translator } from "./translator.js";
+import { scheduleJobs } from "./application/jobs.js";
+import { RestClient } from "./infrastructure/rest-client.js";
+import { SettingsService } from "./application/settings-service.js";
+import { Translator } from "./application/translator.js";
 
 const config = loadConfig();
 const restClient = new RestClient(config.restUrl, config.restApiToken);

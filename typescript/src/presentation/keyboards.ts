@@ -7,8 +7,8 @@ import {
   REPLY_MODES,
   UI_LANGUAGES,
   VOICE_SPEEDS,
-} from "./constants.js";
-import type { Translator } from "./translator.js";
+} from "../core/constants.js";
+import type { Translator } from "../application/translator.js";
 
 export function optionKeyboard(
   translator: Translator,
