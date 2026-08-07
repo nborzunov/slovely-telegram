@@ -109,10 +109,13 @@ async function applyCorrection(
   let keyboard = new InlineKeyboard();
   const hasMistakes = (correction?.mistakes?.length ?? 0) > 0;
   const hasFluencyTip = (correction?.fluency_tip ?? null) !== null;
+  const isCorrectVoice = source === "voice" && !hasMistakes && !hasFluencyTip;
   
-  if (hasMistakes || hasFluencyTip) {
+  if (hasMistakes || hasFluencyTip || isCorrectVoice) {
+    const hideLabel = isCorrectVoice ? "Hide transcription" : "Hide mistakes";
+    const showLabel = isCorrectVoice ? "Show transcription" : "Show mistakes";
     keyboard = keyboard.text(
-      showDetails ? "Hide mistakes" : "Show mistakes",
+      showDetails ? hideLabel : showLabel,
       `toggle_details:${messageId}:${showDetails ? "hide" : "show"}`
     );
   }

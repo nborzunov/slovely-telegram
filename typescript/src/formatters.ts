@@ -99,16 +99,19 @@ export function formatUserMessage(
   const hasMistakes = mistakes.length > 0;
   const hasFluencyTip = fluencyTip !== null;
 
-  // The first block is the score + corrected text
-  const topBlock = [
-    `✍️ <b>${escapeHtml(heading)}</b>${scoreBadge}`,
-    "",
-    `<blockquote>${escapeHtml(correction?.corrected ?? text)}</blockquote>`,
-  ];
+  const headingHtml = `✍️ <b>${escapeHtml(heading)}</b>${scoreBadge}`;
+  const cleanCorrectedHtml = `<blockquote>${escapeHtml(correction?.corrected ?? text)}</blockquote>`;
+  const bodyWithInline = hasMistakes
+    ? highlightMistakes(correction?.original ?? text, mistakes)
+    : escapeHtml(correction?.original ?? text);
+  const bodyWithInlineHtml = `<blockquote>${bodyWithInline}</blockquote>`;
 
   if (!showDetails) {
+    if (!hasMistakes && !hasFluencyTip && source === "voice") {
+      return { text: headingHtml, html: true };
+    }
     return {
-      text: topBlock.join("\n"),
+      text: [headingHtml, "", cleanCorrectedHtml].join("\n"),
       html: true,
     };
   }
@@ -116,7 +119,9 @@ export function formatUserMessage(
   if (!hasMistakes && !hasFluencyTip) {
     return {
       text: [
-        ...topBlock,
+        headingHtml,
+        "",
+        cleanCorrectedHtml,
         "",
         `✅ <b>${escapeHtml(options.wellDoneLabel ?? "Your message looks correct.")}</b>`,
       ].join("\n"),
@@ -144,9 +149,6 @@ export function formatUserMessage(
         })(),
       ]
     : [];
-  const body = hasMistakes
-    ? highlightMistakes(correction?.original ?? text, mistakes)
-    : escapeHtml(correction?.original ?? text);
   
   const showRepeatTip = options.showRepeatTip ?? correction?.show_repeat_tip ?? false;
   const repeatNudge =
@@ -156,10 +158,9 @@ export function formatUserMessage(
   
   return {
     text: [
-      ...topBlock,
+      headingHtml,
       "",
-      `<b>Original text mistakes:</b>`,
-      `<blockquote>${body}</blockquote>`,
+      bodyWithInlineHtml,
       "",
       ...details,
       ...(details.length > 0 && fluencyDetails.length > 0 ? [""] : []),
