@@ -69,6 +69,16 @@ export function registerCommands(bot: Bot, dependencies: Dependencies) {
     const [userId, prefs] = result;
     const query = typeof context.match === "string" ? context.match.trim() : "";
     if (!query) {
+      const existingPending = pendingHowPromptIds.get(userId);
+      if (existingPending) {
+        try {
+          const toDelete = [existingPending.promptId, existingPending.commandId].filter((id) => id > 0);
+          if (toDelete.length > 0) {
+            await context.api.deleteMessages(context.chat?.id ?? 0, toDelete);
+          }
+        } catch {}
+      }
+
       await settings.beginHowToSay(userId);
       const promptMsg = await context.reply(translator.t(prefs.ui_lang, "how.prompt"));
       pendingHowPromptIds.set(userId, {
@@ -77,6 +87,21 @@ export function registerCommands(bot: Bot, dependencies: Dependencies) {
       });
       return;
     }
+
+    if (prefs.pending_action === 1) { // 1 is PENDING_AWAITING_HOW_TO_SAY
+      await settings.clearPendingAction(userId);
+      const existingPending = pendingHowPromptIds.get(userId);
+      pendingHowPromptIds.delete(userId);
+      if (existingPending) {
+        try {
+          const toDelete = [existingPending.promptId, existingPending.commandId].filter((id) => id > 0);
+          if (toDelete.length > 0) {
+            await context.api.deleteMessages(context.chat?.id ?? 0, toDelete);
+          }
+        } catch {}
+      }
+    }
+
     await sendHowToSay(context, rest, translator, prefs, userId, query);
   });
 }
