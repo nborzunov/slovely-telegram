@@ -226,16 +226,21 @@ export function registerCallbacks(bot: Bot, dependencies: Dependencies) {
     await context.answerCallbackQuery();
   });
 
-  bot.callbackQuery(/^how_got_it:(\d+)$/, async (context) => {
-    const userMessageId = Number(context.match[1]);
+  bot.callbackQuery(/^how_got_it:([\d:]+)$/, async (context) => {
+    if (!context.match) return;
+    const matchGroup = (context.match as RegExpMatchArray)[1];
+    if (!matchGroup) return;
+    const ids = matchGroup.split(":").map(Number).filter(id => id > 0);
     try {
       await context.deleteMessage();
     } catch {}
-    if (userMessageId > 0) {
+    
+    if (ids.length > 0) {
       try {
-        await context.api.deleteMessage(context.chat?.id ?? 0, userMessageId);
+        await context.api.deleteMessages(context.chat?.id ?? 0, ids);
       } catch {}
     }
+    
     await context.answerCallbackQuery();
   });
 

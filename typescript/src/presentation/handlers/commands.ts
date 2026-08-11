@@ -11,6 +11,7 @@ import {
   sendHowToSay,
   pendingHowPromptIds,
 } from "./shared.js";
+import { PENDING_AWAITING_HOW_TO_SAY } from "../../core/constants.js";
 
 export function registerCommands(bot: Bot, dependencies: Dependencies) {
   const { rest, settings, translator } = dependencies;
@@ -88,20 +89,16 @@ export function registerCommands(bot: Bot, dependencies: Dependencies) {
       return;
     }
 
-    if (prefs.pending_action === 1) { // 1 is PENDING_AWAITING_HOW_TO_SAY
+    let extraDeletes: number[] = [];
+    if (prefs.pending_action === PENDING_AWAITING_HOW_TO_SAY) {
       await settings.clearPendingAction(userId);
       const existingPending = pendingHowPromptIds.get(userId);
       pendingHowPromptIds.delete(userId);
       if (existingPending) {
-        try {
-          const toDelete = [existingPending.promptId, existingPending.commandId].filter((id) => id > 0);
-          if (toDelete.length > 0) {
-            await context.api.deleteMessages(context.chat?.id ?? 0, toDelete);
-          }
-        } catch {}
+        extraDeletes = [existingPending.promptId, existingPending.commandId].filter((id) => id > 0);
       }
     }
 
-    await sendHowToSay(context, rest, translator, prefs, userId, query);
+    await sendHowToSay(context, rest, translator, prefs, userId, query, extraDeletes);
   });
 }

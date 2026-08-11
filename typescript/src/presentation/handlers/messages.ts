@@ -37,15 +37,11 @@ export function registerMessages(bot: Bot, dependencies: Dependencies) {
       await settings.clearPendingAction(generalUserId);
       const pending = pendingHowPromptIds.get(generalUserId);
       pendingHowPromptIds.delete(generalUserId);
+      let extraDeletes: number[] = [];
       if (pending) {
-        try {
-          const toDelete = [pending.promptId, pending.commandId].filter((id) => id > 0);
-          if (toDelete.length > 0) {
-            await context.api.deleteMessages(context.chat?.id ?? 0, toDelete);
-          }
-        } catch {}
+        extraDeletes = [pending.promptId, pending.commandId].filter((id) => id > 0);
       }
-      await sendHowToSay(context, rest, translator, initial, generalUserId, context.message.text);
+      await sendHowToSay(context, rest, translator, initial, generalUserId, context.message.text, extraDeletes);
       return;
     }
     if (initial.pending_action === PENDING_AWAITING_CUSTOM_TOPIC) {

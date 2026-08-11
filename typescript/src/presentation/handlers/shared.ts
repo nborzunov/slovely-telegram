@@ -226,17 +226,26 @@ export async function sendHowToSay(
   prefs: UserSettings,
   userId: number,
   query: string,
+  extraDeletes: number[] = [],
 ): Promise<void> {
+  await context.replyWithChatAction("typing").catch(() => {});
   try {
     const response = await rest.howToSay(userId, query);
     const userMessageId = context.message?.message_id;
     const gotItLabel = translator.t(prefs.ui_lang, "how.got_it") || "Got it";
+    
+    const idsToKeep = [userMessageId, ...extraDeletes].filter((id): id is number => !!id && id > 0);
+    const callbackData = idsToKeep.length > 0 ? `how_got_it:${idsToKeep.join(":")}` : "how_got_it:0";
+
     const keyboard = new InlineKeyboard().text(
       gotItLabel,
-      userMessageId ? `how_got_it:${userMessageId}` : "how_got_it:0"
+      callbackData
     );
     await context.reply(response.card_html, { parse_mode: "HTML", reply_markup: keyboard });
   } catch (error) {
+    if (extraDeletes.length > 0) {
+      await context.api.deleteMessages(context.chat?.id ?? 0, extraDeletes).catch(() => {});
+    }
     if (error instanceof RestClientError && error.status === 403) {
       await replyWithPaywall(context, error.body, {
         translator,
